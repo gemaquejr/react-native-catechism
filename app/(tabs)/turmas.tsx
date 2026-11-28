@@ -66,6 +66,10 @@ export default function TurmasScreen() {
     const [mensagemMatriculaRemota, setMensagemMatriculaRemota] = useState('');
     const [matriculandoRemoto, setMatriculandoRemoto] = useState(false);
     const matriculaRemotaEmAndamento = useRef(false);
+    const [emailConvidado, setEmailConvidado] = useState('');
+    const [mensagemCompartilhamento, setMensagemCompartilhamento] = useState('');
+    const [compartilhando, setCompartilhando] = useState(false);
+    const compartilhamentoEmAndamento = useRef(false);
 
     const turmaOrigem = turmasCompartilhadas?.find(
         (turma) => turma.id === turmaCompartilhadaId,
@@ -389,6 +393,62 @@ export default function TurmasScreen() {
         }
     }
 
+    async function alterarAcessoTurma(acao: 'conceder' | 'retirar') {
+        if (!turmaOrigem || !podeMatricularDaOrigem || compartilhamentoEmAndamento.current) {
+            return;
+        }
+
+        const email = emailConvidado.trim();
+
+        if (!email) {
+            setMensagemCompartilhamento('Informe o e-mail do catequista.');
+            return;
+        }
+
+        compartilhamentoEmAndamento.current = true;
+        setCompartilhando(true);
+        setMensagemCompartilhamento('');
+
+        const concedendo = acao === 'conceder';
+        const operacao = concedendo ? 'compartilhar_turma' : 'retirar_acesso_turma';
+        const mensagemErro = concedendo
+            ? 'Não foi possível compartilhar a turma. Tente novamente.'
+            : 'Não foi possível retirar o acesso. Tente novamente.';
+
+        try {
+            const { data, error } = await supabase.rpc(operacao, {
+                p_turma_id: turmaOrigem.id,
+                p_email: email,
+            });
+
+            if (error) {
+                setMensagemCompartilhamento(
+                    error.code === '22023' || error.code === '42501'
+                        ? error.message
+                        : mensagemErro,
+                );
+                return;
+            }
+
+            if (concedendo) {
+                setMensagemCompartilhamento(
+                    data === true ? 'Acesso concedido.' : 'Este catequista já tem acesso à turma.',
+                );
+            } else {
+                setMensagemCompartilhamento(
+                    data === true ? 'Acesso retirado.' : 'Este catequista não tem vínculo com a turma.',
+                );
+            }
+
+            if (data === true) setEmailConvidado('');
+        } catch {
+            setMensagemCompartilhamento(mensagemErro);
+        } finally {
+            compartilhamentoEmAndamento.current = false;
+            setCompartilhando(false);
+        }
+    }
+
     return (
         <View style={{ flex: 1, padding: 20, gap: 12, backgroundColor: '#fff' }}>
             <View style={{ gap: 4 }}>
@@ -422,11 +482,13 @@ export default function TurmasScreen() {
                         <Button
                             key={turma.id}
                             title={turma.nome}
-                            disabled={matriculandoRemoto}
+                            disabled={matriculandoRemoto || compartilhando}
                             onPress={() => {
                                 setTurmaCompartilhadaId(turma.id);
                                 setAlunoParaTransferirId(null);
                                 setMensagemMatriculaRemota('');
+                                setEmailConvidado('');
+                                setMensagemCompartilhamento('');
                             }}
                         />
                     ))
@@ -486,6 +548,36 @@ export default function TurmasScreen() {
                     </View>
                 ) : null}
             </View>
+
+            {turmaOrigem && podeMatricularDaOrigem ? (
+                <View style={{ gap: 8 }}>
+                    <Text>Compartilhar {turmaOrigem.nome}</Text>
+                    <TextInput
+                        accessibilityLabel="E-mail do catequista"
+                        placeholder="E-mail do catequista"
+                        autoCapitalize="none"
+                        keyboardType="email-address"
+                        value={emailConvidado}
+                        onChangeText={setEmailConvidado}
+                        editable={!compartilhando}
+                        style={{ borderWidth: 1, borderColor: '#ddd', padding: 12 }}
+                    />
+                    <Button
+                        title="Compartilhar turma"
+                        disabled={compartilhando}
+                        onPress={() => void alterarAcessoTurma('conceder')}
+                    />
+                    <Button
+                        title="Retirar acesso"
+                        disabled={compartilhando}
+                        onPress={() => void alterarAcessoTurma('retirar')}
+                    />
+                    {mensagemCompartilhamento ? (
+                        <Text accessibilityLiveRegion="polite">{mensagemCompartilhamento}</Text>
+                    ) : null}
+                </View>
+            ) : null}
+
             <TextInput
                 accessibilityLabel="Nome da turma"
                 placeholder="Nome da turma"
