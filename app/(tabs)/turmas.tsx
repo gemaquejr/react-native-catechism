@@ -79,6 +79,9 @@ export default function TurmasScreen() {
         turmaOrigem && (podeAdministrar || (usuarioId && turmaOrigem.dono_id === usuarioId)),
     );
 
+    const turmaDoEncontro = turmaOrigem ?? turmaSelecionada;
+    const podeCriarEncontro = turmaOrigem ? podeMatricularDaOrigem : true;
+
     const turmasDestino = (turmasCompartilhadas ?? []).filter(
         (turma) =>
             turma.id !== turmaCompartilhadaId &&
@@ -190,7 +193,7 @@ export default function TurmasScreen() {
     );
 
     async function salvarEncontro() {
-        if (!turmaSelecionada || encontroEmGravacao.current) return;
+        if (!turmaDoEncontro || !podeCriarEncontro || encontroEmGravacao.current) return;
 
         const inicioEmMinutos = horarioEmMinutos(inicioEncontro);
         const fimEmMinutos = horarioEmMinutos(fimEncontro);
@@ -205,14 +208,39 @@ export default function TurmasScreen() {
         setMensagemEncontro('');
 
         try {
-            await criarEncontro(armazenamentoLocal, {
-                turmaId: turmaSelecionada.id,
-                data: dataEncontro.trim(),
-                inicioEmMinutos,
-                fimEmMinutos,
-            });
+            if (turmaOrigem) {
+                const { error } = await supabase.from('encontros').insert({
+                    turma_id: turmaOrigem.id,
+                    data: dataEncontro.trim(),
+                    inicio_em_minutos: inicioEmMinutos,
+                    fim_em_minutos: fimEmMinutos,
+                });
 
-            setMensagemEncontro(`Encontro registrado em ${turmaSelecionada.nome}.`);
+                if (error) {
+                    const mensagem =
+                        error.code === '23505'
+                            ? 'Este encontro já está cadastrado.'
+                            : error.code === '42501'
+                                ? 'Sua conta não pode criar encontros nesta turma.'
+                                : error.code === '23514'
+                                    ? 'O horário de fim deve ser posterior ao início.'
+                                    : error.code === '22007' || error.code === '22008'
+                                        ? 'Informe uma data válida no formato AAAA-MM-DD.'
+                                        : 'Não foi possível salvar o encontro. Tente novamente.';
+
+                    setMensagemEncontro(mensagem);
+                    return;
+                }
+            } else {
+                await criarEncontro(armazenamentoLocal, {
+                    turmaId: turmaDoEncontro.id,
+                    data: dataEncontro.trim(),
+                    inicioEmMinutos,
+                    fimEmMinutos,
+                });
+            }
+
+            setMensagemEncontro(`Encontro registrado em ${turmaDoEncontro.nome}.`);
             setDataEncontro('');
             setInicioEncontro('');
             setFimEncontro('');
@@ -482,9 +510,11 @@ export default function TurmasScreen() {
                         <Button
                             key={turma.id}
                             title={turma.nome}
-                            disabled={matriculandoRemoto || compartilhando}
+                            disabled={matriculandoRemoto || compartilhando || salvandoEncontro}
                             onPress={() => {
                                 setTurmaCompartilhadaId(turma.id);
+                                setTurmaSelecionada(null);
+                                setMensagemEncontro('')
                                 setAlunoParaTransferirId(null);
                                 setMensagemMatriculaRemota('');
                                 setEmailConvidado('');
@@ -601,6 +631,9 @@ export default function TurmasScreen() {
                         disabled={matriculando || salvandoEncontro}
                         onPress={() => {
                             setTurmaSelecionada(item);
+                            setTurmaCompartilhadaId(null);
+                            setAlunoParaTransferirId(null);
+                            setMensagemMatriculaRemota('');
                             setMensagemMatricula('');
                             setMensagemEncontro('')
                         }}
@@ -609,9 +642,11 @@ export default function TurmasScreen() {
             />
 
             {
-                turmaSelecionada ? (
+                turmaDoEncontro && podeCriarEncontro ? (
                     <View style={{ gap: 8 }}>
-                        <Text>Novo encontro em {turmaSelecionada.nome}</Text>
+                        <Text>
+                            Novo encontro em {turmaDoEncontro.nome} ({turmaOrigem ? 'Supabase' : 'local'})
+                        </Text>
                         <TextInput
                             accessibilityLabel="Data do encontro"
                             placeholder="Data (AAAA-MM-DD)"
