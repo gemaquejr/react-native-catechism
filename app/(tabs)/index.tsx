@@ -1,8 +1,9 @@
 import { ChamadaSupabase } from '@/components/ChamadaSupabase';
 import { supabase } from '@/lib/supabase';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Button, ScrollView, Text } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -39,17 +40,83 @@ export default function HomeScreen() {
   }, []);
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: '#fff' }}
-      contentContainerStyle={{ padding: 20, gap: 12 }}
-    >
-      {usuario ? (
-        <Text style={{ fontSize: 14, color: '#666' }}>👤 {usuario}</Text>
-      ) : null}
+    <ScrollView style={styles.tela} contentContainerStyle={styles.conteudo}>
+      <View style={styles.painel}>
+        <View style={styles.cabecalho}>
+          <View style={styles.identificacao}>
+            {usuario ? (
+              <Text style={styles.usuario}>{usuario}</Text>
+            ) : null}
+          </View>
 
-      <Button title="Ir para Cadastro" onPress={() => router.push('/cadastro')} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Ir para Cadastro"
+            onPress={() => router.push('/cadastro')}
+            style={({ pressed }) => [
+              styles.cadastro,
+              pressed && styles.pressionado,
+            ]}
+          >
+            <Ionicons name="person-add-outline" size={19} color="#fff" />
+            <Text style={styles.textoCadastro}>Cadastro</Text>
+          </Pressable>
+        </View>
 
-      <ChamadaSupabase />
+        <ChamadaSupabase />
+      </View>
     </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  tela: {
+    flex: 1,
+    backgroundColor: '#edf3fa',
+  },
+  conteudo: {
+    paddingHorizontal: 16,
+    paddingVertical: 24,
+  },
+  painel: {
+    width: '100%',
+    maxWidth: 880,
+    alignSelf: 'center',
+    gap: 16,
+  },
+  cabecalho: {
+    backgroundColor: '#142f51',
+    borderRadius: 20,
+    padding: 20,
+    gap: 16,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  identificacao: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 160,
+  },
+  usuario: {
+    color: '#d5e3f7',
+    fontSize: 14,
+  },
+  cadastro: {
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#245cb8',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  textoCadastro: {
+    color: '#fff',
+    fontWeight: '700',
+  },
+  pressionado: {
+    opacity: 0.8,
+  },
+});

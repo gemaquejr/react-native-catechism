@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Button, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 type Turma = { id: string; nome: string };
 type Aluno = { id: string; nome: string };
@@ -224,98 +224,241 @@ export function ChamadaSupabase() {
     }
 
     return (
-        <View style={{ gap: 8, marginBottom: 16 }}>
-            <Text style={{ fontWeight: 'bold' }}>Chamada no Supabase</Text>
+        <View style={styles.paineis}>
+            <View style={styles.cartao}>
+                <Text accessibilityRole="header" style={styles.titulo}>Turma</Text>
 
-            {erroTurmas ? <Text>{erroTurmas}</Text> : null}
-            {!erroTurmas && turmas === null ? <Text>Carregando turmas…</Text> : null}
-            {turmas?.length === 0 ? <Text>Nenhuma turma disponível.</Text> : null}
+                {erroTurmas ? (
+                    <Text style={styles.erro}>{erroTurmas}</Text>
+                ) : turmas === null ? (
+                    <Text style={styles.auxiliar}>Carregando turmas…</Text>
+                ) : turmas.length === 0 ? (
+                    <Text style={styles.auxiliar}>Nenhuma turma disponível.</Text>
+                ) : (
+                    <View style={styles.opcoes}>
+                        {turmas.map((turma) => {
+                            const selecionada = turma.id === turmaId;
 
-            {turmas?.map((turma) => (
-                <Button
-                    key={turma.id}
-                    title={turma.id === turmaId ? `Selecionada: ${turma.nome}` : turma.nome}
-                    disabled={salvandoPresenca}
-                    onPress={() => {
-                        if (turma.id === turmaId) return;
-                        setErroDados('');
-                        setTurmaId(turma.id);
-                        setEncontroId(null);
-                        setMensagemPresenca('')
-                    }}
-                />
-            ))}
+                            return (
+                                <Pressable
+                                    key={turma.id}
+                                    accessibilityRole="button"
+                                    accessibilityState={{ selected: selecionada, disabled: salvandoPresenca }}
+                                    disabled={salvandoPresenca}
+                                    onPress={() => {
+                                        if (selecionada) return;
+                                        setErroDados('');
+                                        setTurmaId(turma.id);
+                                        setEncontroId(null);
+                                        setMensagemPresenca('');
+                                    }}
+                                    style={({ pressed }) => [
+                                        styles.opcao,
+                                        selecionada && styles.selecionada,
+                                        pressed && styles.pressionado,
+                                    ]}
+                                >
+                                    <Text style={styles.rotulo}>{turma.nome}</Text>
+                                </Pressable>
+                            );
+                        })}
+                    </View>
+                )}
 
-            {turmaId && erroDados ? <Text>{erroDados}</Text> : null}
-            {turmaId && !erroDados && !dadosDaTurma ? <Text>Carregando chamada…</Text> : null}
+                {turmaId && erroDados ? <Text style={styles.erro}>{erroDados}</Text> : null}
+                {turmaId && !erroDados && !dadosDaTurma ? (
+                    <Text style={styles.auxiliar}>Carregando chamada…</Text>
+                ) : null}
+            </View>
 
             {dadosDaTurma ? (
                 <>
-                    <Text style={{ fontWeight: 'bold' }}>Encontros</Text>
-                    {dadosDaTurma.encontros.length === 0 ? <Text>Nenhum encontro cadastrado.</Text> : null}
-                    {dadosDaTurma.encontros.map((encontro) => (
-                        <Button
-                            key={encontro.id}
-                            title={`${encontro.id === encontroId ? 'Selecionado: ' : ''}${encontro.data} · ${formatarHorario(encontro.inicio_em_minutos)}–${formatarHorario(encontro.fim_em_minutos)}`}
-                            disabled={salvandoPresenca}
-                            onPress={() => {
-                                setEncontroId(encontro.id);
-                                setMensagemPresenca('');
-                            }}
-                        />
-                    ))}
+                    <View style={styles.cartao}>
+                        <Text accessibilityRole="header" style={styles.titulo}>Encontros</Text>
 
-                    <Text style={{ fontWeight: 'bold' }}>Alunos matriculados</Text>
+                        {dadosDaTurma.encontros.length === 0 ? (
+                            <Text style={styles.auxiliar}>Nenhum encontro cadastrado.</Text>
+                        ) : (
+                            <View style={styles.opcoes}>
+                                {dadosDaTurma.encontros.map((encontro) => {
+                                    const selecionado = encontro.id === encontroId;
 
-                    {mensagemPresenca ? (
-                        <Text accessibilityLiveRegion="polite">{mensagemPresenca}</Text>
-                    ) : null}
+                                    return (
+                                        <Pressable
+                                            key={encontro.id}
+                                            accessibilityRole="button"
+                                            accessibilityState={{ selected: selecionado, disabled: salvandoPresenca }}
+                                            disabled={salvandoPresenca}
+                                            onPress={() => {
+                                                setEncontroId(encontro.id);
+                                                setMensagemPresenca('');
+                                            }}
+                                            style={({ pressed }) => [
+                                                styles.opcao,
+                                                selecionado && styles.selecionada,
+                                                pressed && styles.pressionado,
+                                            ]}
+                                        >
+                                            <Text style={styles.rotulo}>
+                                                {encontro.data.split('-').reverse().join('/')}
+                                            </Text>
+                                            <Text style={styles.auxiliar}>
+                                                {formatarHorario(encontro.inicio_em_minutos)}–{formatarHorario(encontro.fim_em_minutos)}
+                                            </Text>
+                                        </Pressable>
+                                    );
+                                })}
+                            </View>
+                        )}
+                    </View>
 
-                    {encontroSelecionado ? (
-                        <>
-                            <Button
-                                title="Atualizar presenças"
-                                disabled={salvandoPresenca}
-                                onPress={() => {
-                                    setMensagemPresenca('');
-                                    setRevisaoPresencas((atual) => atual + 1);
-                                }}
-                            />
+                    <View style={styles.cartao}>
+                        <View style={styles.resumo}>
+                            <Text accessibilityRole="header" style={styles.titulo}>
+                                Alunos matriculados
+                            </Text>
+                            {presencasDoEncontro ? (
+                                <Text accessibilityLiveRegion="polite" style={styles.contador}>
+                                    Presentes: {presencasDoEncontro.alunosIds.length}
+                                </Text>
+                            ) : null}
+                        </View>
 
-                            {erroPresencas ? (
-                                <Text>{erroPresencas}</Text>
-                            ) : presencasDoEncontro ? (
-                                <Text>👥 Presentes: {presencasDoEncontro.alunosIds.length}</Text>
-                            ) : (
-                                <Text>Carregando presenças…</Text>
-                            )}
-                        </>
-                    ) : (
-                        <Text>Selecione um encontro para fazer a chamada.</Text>
-                    )}
+                        {mensagemPresenca ? (
+                            <Text accessibilityLiveRegion="polite" style={styles.erro}>
+                                {mensagemPresenca}
+                            </Text>
+                        ) : null}
 
-                    {dadosDaTurma.alunos.length === 0 ? (
-                        <Text>Nenhum aluno matriculado.</Text>
-                    ) : (
-                        dadosDaTurma.alunos.map((aluno) => {
-                            const presente = presencasDoEncontro?.alunosIds.includes(aluno.id) ?? false;
+                        {encontroSelecionado ? (
+                            <>
+                                <Pressable
+                                    accessibilityRole="button"
+                                    disabled={salvandoPresenca}
+                                    onPress={() => {
+                                        setMensagemPresenca('');
+                                        setRevisaoPresencas((atual) => atual + 1);
+                                    }}
+                                    style={({ pressed }) => [
+                                        styles.atualizar,
+                                        pressed && styles.pressionado,
+                                    ]}
+                                >
+                                    <Text style={styles.link}>Atualizar presenças</Text>
+                                </Pressable>
+                                {erroPresencas ? <Text style={styles.erro}>{erroPresencas}</Text> : null}
+                                {!erroPresencas && !presencasDoEncontro ? (
+                                    <Text style={styles.auxiliar}>Carregando presenças…</Text>
+                                ) : null}
+                            </>
+                        ) : (
+                            <Text style={styles.auxiliar}>Selecione um encontro para fazer a chamada.</Text>
+                        )}
 
-                            return (
-                                <Button
-                                    key={aluno.id}
-                                    title={
-                                        presencasDoEncontro
-                                            ? `${aluno.nome} · ${presente ? 'Presente' : 'Ausente'}`
-                                            : aluno.nome
-                                    }
-                                    disabled={!presencasDoEncontro || salvandoPresenca}
-                                    onPress={() => void alternarPresenca(aluno.id)}
-                                />
-                            );
-                        })
-                    )}
+                        {dadosDaTurma.alunos.length === 0 ? (
+                            <Text style={styles.auxiliar}>Nenhum aluno matriculado.</Text>
+                        ) : (
+                            dadosDaTurma.alunos.map((aluno) => {
+                                const presente = presencasDoEncontro?.alunosIds.includes(aluno.id) ?? false;
+                                const desabilitado = !presencasDoEncontro || salvandoPresenca;
+
+                                return (
+                                    <Pressable
+                                        key={aluno.id}
+                                        accessibilityRole="checkbox"
+                                        accessibilityLabel={'Presença de ' + aluno.nome}
+                                        accessibilityState={{
+                                            checked: presencasDoEncontro ? presente : undefined,
+                                            disabled: desabilitado,
+                                        }}
+                                        disabled={desabilitado}
+                                        onPress={() => void alternarPresenca(aluno.id)}
+                                        style={({ pressed }) => [
+                                            styles.aluno,
+                                            presente && styles.alunoPresente,
+                                            pressed && styles.pressionado,
+                                        ]}
+                                    >
+                                        <Text style={styles.nomeAluno}>{aluno.nome}</Text>
+                                        {presencasDoEncontro ? (
+                                            <Text style={presente ? styles.presente : styles.auxiliar}>
+                                                {presente ? 'Presente' : 'Ausente'}
+                                            </Text>
+                                        ) : null}
+                                    </Pressable>
+                                );
+                            })
+                        )}
+                    </View>
                 </>
             ) : null}
         </View>
     );
 }
+
+const styles = StyleSheet.create({
+    paineis: { gap: 14 },
+    cartao: {
+        backgroundColor: '#fff',
+        borderWidth: 1,
+        borderColor: '#dbe5f2',
+        borderRadius: 18,
+        padding: 16,
+        gap: 12,
+    },
+    titulo: { color: '#172f4e', fontSize: 20, fontWeight: '700' },
+    auxiliar: { color: '#486078', fontSize: 14 },
+    erro: {
+        color: '#a02231',
+        backgroundColor: '#fff1f2',
+        padding: 12,
+        borderRadius: 10,
+    },
+    opcoes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    opcao: {
+        minHeight: 48,
+        maxWidth: '100%',
+        justifyContent: 'center',
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderWidth: 1,
+        borderColor: '#d3dfed',
+        borderRadius: 12,
+        backgroundColor: '#f7faff',
+        gap: 3,
+    },
+    selecionada: { borderColor: '#275dab', backgroundColor: '#e4efff' },
+    rotulo: { color: '#183d6f', fontWeight: '700' },
+    resumo: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 8,
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    contador: {
+        color: '#15543c',
+        backgroundColor: '#e3f6ec',
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 12,
+        fontWeight: '700',
+    },
+    atualizar: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
+    link: { color: '#2455a0', fontWeight: '700' },
+    aluno: {
+        minHeight: 52,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        padding: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: '#dbe5f2',
+    },
+    alunoPresente: { backgroundColor: '#ecf9f1', borderColor: '#aedbc3' },
+    nomeAluno: { flex: 1, color: '#172f4e', fontWeight: '600' },
+    presente: { color: '#15543c', fontWeight: '700' },
+    pressionado: { opacity: 0.75 },
+});
