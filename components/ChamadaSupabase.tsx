@@ -38,12 +38,14 @@ export function ChamadaSupabase({ usuario }: { usuario: string }) {
         encontroId: string;
         revisao: number;
         alunosIds: string[];
+        finalizada: { total_presentes: number; total_matriculados: number } | null;
     } | null>(null);
     const [erroPresencas, setErroPresencas] = useState('');
     const [mensagemPresenca, setMensagemPresenca] = useState('');
     const [salvandoPresenca, setSalvandoPresenca] = useState(false);
     const [revisaoPresencas, setRevisaoPresencas] = useState(0);
     const gravandoPresenca = useRef(false);
+    const [confirmarEncontroId, setConfirmarEncontroId] = useState<string | null>(null);
 
     useFocusEffect(
         useCallback(() => {
@@ -159,17 +161,23 @@ export function ChamadaSupabase({ usuario }: { usuario: string }) {
 
             async function carregarPresencas() {
                 try {
-                    const { data, error } = await supabase
-                        .from('presencas')
-                        .select('aluno_id')
-                        .eq('encontro_id', id);
+                    const { data: finalizada, error: erroFinalizacao } = await supabase
+                        .from('chamadas_finalizadas')
+                        .select('total_presentes, total_matriculados')
+                        .eq('encontro_id', id)
+                        .maybeSingle();
+                    if (erroFinalizacao) throw erroFinalizacao;
 
+                    const { data, error } = finalizada
+                        ? { data: [], error: null }
+                        : await supabase.from('presencas').select('aluno_id').eq('encontro_id', id);
                     if (error) throw error;
 
                     if (ativo) {
                         setPresencas({
                             encontroId: id,
                             revisao: revisaoPresencas,
+                            finalizada,
                             alunosIds: (data ?? []).map((item) => item.aluno_id),
                         });
                     }
@@ -187,7 +195,7 @@ export function ChamadaSupabase({ usuario }: { usuario: string }) {
     );
 
     async function alternarPresenca(alunoId: string) {
-        if (!encontroSelecionadoId || !presencasDoEncontro || gravandoPresenca.current) {
+        if (!encontroSelecionadoId || !presencasDoEncontro || presencasDoEncontro.finalizada || gravandoPresenca.current) {
             return;
         }
 
@@ -204,6 +212,12 @@ export function ChamadaSupabase({ usuario }: { usuario: string }) {
                 p_aluno_id: alunoId,
                 p_presente: presente,
             });
+
+            if (error?.code === '55000') {
+                setRevisaoPresencas((atual) => atual + 1);
+                setMensagemPresenca('Esta chamada já foi finalizada.');
+                return;
+            }
 
             if (error) {
                 setMensagemPresenca(
@@ -225,6 +239,29 @@ export function ChamadaSupabase({ usuario }: { usuario: string }) {
         }
     }
 
+    async function finalizarChamada() {
+        if (!encontroSelecionadoId || !presencasDoEncontro || presencasDoEncontro.finalizada || gravandoPresenca.current) return;
+
+        gravandoPresenca.current = true;
+        setSalvandoPresenca(true);
+        setMensagemPresenca('');
+
+        try {
+            const { error } = await supabase.rpc('finalizar_chamada', {
+                p_encontro_id: encontroSelecionadoId,
+            });
+            if (error) throw error;
+
+            setConfirmarEncontroId(null);
+            setRevisaoPresencas((atual) => atual + 1);
+        } catch {
+            setMensagemPresenca('Não foi possível finalizar a chamada. Tente novamente.');
+        } finally {
+            gravandoPresenca.current = false;
+            setSalvandoPresenca(false);
+        }
+    }
+
     const turmaSelecionada = turmas?.find((turma) => turma.id === turmaId);
     const agora = new Date();
     const mes = String(agora.getMonth() + 1).padStart(2, '0');
@@ -234,6 +271,7 @@ export function ChamadaSupabase({ usuario }: { usuario: string }) {
     const proximoEncontro = dadosDaTurma?.encontros.find((encontro) => encontro.data > hoje);
 
     function abrirChamada(id: string | null) {
+        setConfirmarEncontroId(null);
         setEncontroId(id);
         setMensagemPresenca('');
         setMostrandoChamada(true);
@@ -381,6 +419,7 @@ export function ChamadaSupabase({ usuario }: { usuario: string }) {
                                             accessibilityState={{ selected: selecionado, disabled: salvandoPresenca }}
                                             disabled={salvandoPresenca}
                                             onPress={() => {
+                                                setConfirmarEncontroId(null);
                                                 setEncontroId(encontro.id);
                                                 setMensagemPresenca('');
                                             }}
@@ -410,7 +449,7 @@ export function ChamadaSupabase({ usuario }: { usuario: string }) {
                             </Text>
                             {presencasDoEncontro ? (
                                 <Text accessibilityLiveRegion="polite" style={styles.contador}>
-                                    Presentes: {presencasDoEncontro.alunosIds.length}
+                                    Presentes: {presencasDoEncontro.finalizada?.total_presentes ?? presencasDoEncontro.alunosIds.length}
                                 </Text>
                             ) : null}
                         </View>
@@ -446,7 +485,11 @@ export function ChamadaSupabase({ usuario }: { usuario: string }) {
                             <Text style={styles.auxiliar}>Selecione um encontro para fazer a chamada.</Text>
                         )}
 
-                        {dadosDaTurma.alunos.length === 0 ? (
+                        {presencasDoEncontro?.finalizada ? (
+                            <Text accessibilityLiveRegion="polite" style={styles.auxiliar}>
+                                Chamada finalizada · Faltas: {presencasDoEncontro.finalizada.total_matriculados - presencasDoEncontro.finalizada.total_presentes}
+                            </Text>
+                        ) : dadosDaTurma.alunos.length === 0 ? (
                             <Text style={styles.auxiliar}>Nenhum aluno matriculado.</Text>
                         ) : (
                             dadosDaTurma.alunos.map((aluno) => {
@@ -473,13 +516,32 @@ export function ChamadaSupabase({ usuario }: { usuario: string }) {
                                         <Text style={styles.nomeAluno}>{aluno.nome}</Text>
                                         {presencasDoEncontro ? (
                                             <Text style={presente ? styles.presente : styles.auxiliar}>
-                                                {presente ? 'Presente' : 'Ausente'}
+                                                {presente ? 'Presente' : 'Não marcado'}
                                             </Text>
                                         ) : null}
                                     </Pressable>
                                 );
                             })
                         )}
+                        {presencasDoEncontro && !presencasDoEncontro.finalizada ? (
+                            confirmarEncontroId === encontroSelecionadoId ? (
+                                <>
+                                    <Text style={styles.auxiliar}>
+                                        Os alunos sem presença marcada contarão como faltas. Após confirmar, a chamada ficará fechada para edição.
+                                    </Text>
+                                    <Pressable accessibilityRole="button" disabled={salvandoPresenca} onPress={() => void finalizarChamada()} style={styles.opcao}>
+                                        <Text style={styles.rotulo}>Confirmar finalização</Text>
+                                    </Pressable>
+                                    <Pressable accessibilityRole="button" disabled={salvandoPresenca} onPress={() => setConfirmarEncontroId(null)} style={styles.atualizar}>
+                                        <Text style={styles.link}>Cancelar</Text>
+                                    </Pressable>
+                                </>
+                            ) : (
+                                <Pressable accessibilityRole="button" disabled={salvandoPresenca} onPress={() => setConfirmarEncontroId(presencasDoEncontro.encontroId)} style={styles.opcao}>
+                                    <Text style={styles.rotulo}>Finalizar chamada</Text>
+                                </Pressable>
+                            )
+                        ) : null}
                     </View>
                 </>
             ) : null}

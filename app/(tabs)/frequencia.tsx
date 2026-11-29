@@ -5,6 +5,8 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 type Turma = { id: string; nome: string };
+type TotalEncontro = { presentes: number; matriculados: number | null };
+
 type Encontro = { id: string; data: string; inicio_em_minutos: number; fim_em_minutos: number };
 
 const diasDaSemana = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -34,7 +36,7 @@ export default function FrequenciaScreen() {
     } | null>(null);
     const [resumo, setResumo] = useState<{
         chave: string;
-        totais: Record<string, number>;
+        totais: Record<string, TotalEncontro>;
         erro?: boolean;
     } | null>(null);
 
@@ -107,6 +109,17 @@ export default function FrequenciaScreen() {
 
         async function carregarPresencas() {
             const totais = await Promise.all(idsDoDia.split(',').map(async (id) => {
+                const { data: finalizada, error: erroFinalizacao } = await supabase
+                    .from('chamadas_finalizadas')
+                    .select('total_presentes, total_matriculados')
+                    .eq('encontro_id', id)
+                    .maybeSingle();
+
+                if (erroFinalizacao) throw erroFinalizacao;
+                if (finalizada) {
+                    return [id, { presentes: finalizada.total_presentes, matriculados: finalizada.total_matriculados }] as const;
+                }
+
                 const { count, error } = await supabase
                     .from('presencas')
                     .select('aluno_id', { count: 'exact', head: true })
@@ -114,7 +127,7 @@ export default function FrequenciaScreen() {
 
                 if (error) throw error;
                 if (count === null) throw new Error('Contagem indisponível.');
-                return [id, count] as const;
+                return [id, { presentes: count, matriculados: null }] as const;
             }));
 
             if (ativo) setResumo({ chave: chaveDia, totais: Object.fromEntries(totais) });
@@ -218,16 +231,32 @@ export default function FrequenciaScreen() {
                                 <Text style={styles.texto}>Nenhum encontro nesta data.</Text>
                             ) : (
                                 <>
-                                    {encontrosDoDia.map((encontro) => (
-                                        <View key={encontro.id} style={styles.encontro}>
-                                            <Text style={styles.tituloCurto}>
-                                                {horario(encontro.inicio_em_minutos)}–{horario(encontro.fim_em_minutos)}
-                                            </Text>
-                                            {resumoDoDia && !resumoDoDia.erro ? (
-                                                <Text style={styles.texto}>Presenças registradas: {resumoDoDia.totais[encontro.id]}</Text>
-                                            ) : null}
-                                        </View>
-                                    ))}
+                                    {encontrosDoDia.map((encontro) => {
+                                        const total = resumoDoDia?.totais[encontro.id];
+
+                                        return (
+                                            <View key={encontro.id} style={styles.encontro}>
+                                                <Text style={styles.tituloCurto}>
+                                                    {horario(encontro.inicio_em_minutos)}–{horario(encontro.fim_em_minutos)}
+                                                </Text>
+                                                {total ? (
+                                                    <>
+                                                        <Text style={styles.texto}>Presenças registradas: {total.presentes}</Text>
+                                                        {total.matriculados === null ? (
+                                                            <Text style={styles.texto}>Chamada em aberto</Text>
+                                                        ) : (
+                                                            <Text style={styles.texto}>
+                                                                Faltas: {total.matriculados - total.presentes}
+                                                                {total.matriculados > 0
+                                                                    ? ` · Frequência: ${Math.round(total.presentes / total.matriculados * 100)}%`
+                                                                    : ' · Sem alunos matriculados'}
+                                                            </Text>
+                                                        )}
+                                                    </>
+                                                ) : null}
+                                            </View>
+                                        );
+                                    })}
                                     {resumoDoDia?.erro ? (
                                         <Text style={styles.erro}>Não foi possível carregar as presenças.</Text>
                                     ) : !resumoDoDia ? (
