@@ -1,9 +1,10 @@
 import { AcessoAdminContext } from '@/lib/acessoContext';
 import { UsuarioLocalContext } from '@/lib/armazenamentoLocal';
 import { supabase } from '@/lib/supabase';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useContext, useRef, useState } from 'react';
-import { Button, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 type Turma = { id: string; nome: string; dono_id: string | null };
 type Aluno = { id: string; nome: string };
@@ -16,6 +17,32 @@ function horarioEmMinutos(valor: string): number | null {
 
     const [hora, minuto] = horario.split(':').map(Number);
     return hora * 60 + minuto;
+}
+
+const diasDaSemana = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const formatoMes = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' });
+const formatoDia = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' });
+
+function lerDataBrasileira(valor: string) {
+    const partes = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(valor);
+    if (!partes) return null;
+
+    const [, diaTexto, mesTexto, anoTexto] = partes;
+    const [dia, mes, ano] = [diaTexto, mesTexto, anoTexto].map(Number);
+    if (ano < 1000) return null;
+
+    const data = new Date(ano, mes - 1, dia);
+    if (data.getFullYear() !== ano || data.getMonth() !== mes - 1 || data.getDate() !== dia) {
+        return null;
+    }
+
+    return { data, iso: `${anoTexto}-${mesTexto}-${diaTexto}` };
+}
+
+function formatarDataBrasileira(data: Date) {
+    const dia = String(data.getDate()).padStart(2, '0');
+    const mes = String(data.getMonth() + 1).padStart(2, '0');
+    return `${dia}/${mes}/${data.getFullYear()}`;
 }
 
 export default function TurmasScreen() {
@@ -34,6 +61,20 @@ export default function TurmasScreen() {
     const [alunoId, setAlunoId] = useState<string | null>(null);
     const [emailConvidado, setEmailConvidado] = useState('');
     const [dataEncontro, setDataEncontro] = useState('');
+    const [calendarioAberto, setCalendarioAberto] = useState(false);
+    const [mesCalendario, setMesCalendario] = useState(() => new Date());
+
+    function atualizarDataEncontro(texto: string) {
+        const digitos = texto.replace(/\D/g, '').slice(0, 8);
+        const valor = [digitos.slice(0, 2), digitos.slice(2, 4), digitos.slice(4)]
+            .filter(Boolean)
+            .join('/');
+        setDataEncontro(valor);
+
+        const dataValida = lerDataBrasileira(valor);
+        if (dataValida) setMesCalendario(dataValida.data);
+    }
+
     const [inicioEncontro, setInicioEncontro] = useState('');
     const [fimEncontro, setFimEncontro] = useState('');
     const [mensagemMatricula, setMensagemMatricula] = useState('');
@@ -241,12 +282,12 @@ export default function TurmasScreen() {
     async function salvarEncontro() {
         if (!turmaSelecionada || !podeGerenciar || acaoEmAndamento.current) return;
 
-        const data = dataEncontro.trim();
+        const data = lerDataBrasileira(dataEncontro);
         const inicio = horarioEmMinutos(inicioEncontro);
         const fim = horarioEmMinutos(fimEncontro);
 
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) {
-            setMensagemEncontro('Informe uma data válida no formato AAAA-MM-DD.');
+        if (!data) {
+            setMensagemEncontro('Informe uma data válida no formato DD/MM/AAAA.');
             return;
         }
 
@@ -267,7 +308,7 @@ export default function TurmasScreen() {
         try {
             const { error } = await supabase.from('encontros').insert({
                 turma_id: turmaSelecionada.id,
-                data,
+                data: data.iso,
                 inicio_em_minutos: inicio,
                 fim_em_minutos: fim,
             });
@@ -277,8 +318,8 @@ export default function TurmasScreen() {
                     '23505': 'Este encontro já está cadastrado.',
                     '42501': 'Sua conta não pode criar encontros nesta turma.',
                     '23514': 'O horário de fim deve ser posterior ao início.',
-                    '22007': 'Informe uma data válida no formato AAAA-MM-DD.',
-                    '22008': 'Informe uma data válida no formato AAAA-MM-DD.',
+                    '22007': 'Informe uma data válida no formato DD/MM/AAAA.',
+                    '22008': 'Informe uma data válida no formato DD/MM/AAAA.',
                 };
                 setMensagemEncontro(mensagens[error.code] ?? 'Não foi possível salvar o encontro. Tente novamente.');
                 return;
@@ -286,6 +327,7 @@ export default function TurmasScreen() {
 
             setMensagemEncontro(`Encontro registrado em ${turmaSelecionada.nome}.`);
             setDataEncontro('');
+            setCalendarioAberto(false);
             setInicioEncontro('');
             setFimEncontro('');
         } catch {
@@ -306,17 +348,27 @@ export default function TurmasScreen() {
         setEmailConvidado('');
         setMensagemAcesso('');
         setDataEncontro('');
+        setCalendarioAberto(false);
         setInicioEncontro('');
         setFimEncontro('');
         setMensagemEncontro('');
     }
 
     const ocupado = acao !== null;
+    const anoVisivel = mesCalendario.getFullYear();
+    const mesVisivel = mesCalendario.getMonth();
+    const primeiroDia = new Date(anoVisivel, mesVisivel, 1);
+    const totalDias = new Date(anoVisivel, mesVisivel + 1, 0).getDate();
 
     return (
         <ScrollView style={styles.tela} contentContainerStyle={styles.conteudo} keyboardShouldPersistTaps="handled">
+            <View style={styles.capa}>
+                <Text accessibilityRole="header" style={styles.tituloCapa}>Turmas</Text>
+                {turmaSelecionada ? <Text style={styles.textoCapa}>{turmaSelecionada.nome}</Text> : null}
+            </View>
+
             <View style={styles.cartao}>
-                <Text style={styles.titulo}>Turmas no Supabase</Text>
+                <Text accessibilityRole="header" style={styles.titulo}>Criar turma</Text>
                 <TextInput
                     accessibilityLabel="Nome da turma"
                     placeholder="Nome da turma"
@@ -325,13 +377,17 @@ export default function TurmasScreen() {
                     editable={!criando}
                     style={styles.campo}
                 />
-                <Button
+                <BotaoTurma
+                    variante="principal"
                     title={criando ? 'Salvando…' : 'Criar turma'}
                     disabled={turmas === null || criando}
                     onPress={criarTurma}
                 />
                 {mensagemCriacao ? <Text accessibilityLiveRegion="polite">{mensagemCriacao}</Text> : null}
 
+            </View>
+            <View style={styles.cartao}>
+                <Text accessibilityRole="header" style={styles.titulo}>Turmas disponíveis</Text>
                 {erroTurmas ? (
                     <Text>{erroTurmas}</Text>
                 ) : turmas === null ? (
@@ -340,9 +396,10 @@ export default function TurmasScreen() {
                     <Text>Nenhuma turma disponível.</Text>
                 ) : (
                     turmas.map((turma) => (
-                        <Button
+                        <BotaoTurma
                             key={turma.id}
-                            title={turma.id === turmaId ? `Selecionada: ${turma.nome}` : turma.nome}
+                            title={turma.nome}
+                            selecionado={turma.id === turmaId}
                             disabled={ocupado}
                             onPress={() => selecionarTurma(turma.id)}
                         />
@@ -352,7 +409,7 @@ export default function TurmasScreen() {
 
             {turmaSelecionada ? (
                 <View style={styles.cartao}>
-                    <Text style={styles.titulo}>Alunos de {turmaSelecionada.nome}</Text>
+                    <Text accessibilityRole="header" style={styles.titulo}>Alunos de {turmaSelecionada.nome}</Text>
 
                     {erroAlunos ? (
                         <Text>{erroAlunos}</Text>
@@ -362,9 +419,10 @@ export default function TurmasScreen() {
                         <Text>Nenhum aluno matriculado nesta turma.</Text>
                     ) : (
                         alunos.map((aluno) => podeGerenciar ? (
-                            <Button
+                            <BotaoTurma
                                 key={aluno.id}
-                                title={aluno.id === alunoId ? `Selecionado: ${aluno.nome}` : aluno.nome}
+                                title={aluno.nome}
+                                selecionado={aluno.id === alunoId}
                                 disabled={ocupado}
                                 onPress={() => {
                                     setAlunoId(aluno.id);
@@ -372,7 +430,7 @@ export default function TurmasScreen() {
                                 }}
                             />
                         ) : (
-                            <Text key={aluno.id}>{aluno.nome}</Text>
+                            <Text key={aluno.id} style={styles.linhaAluno}>{aluno.nome}</Text>
                         ))
                     )}
 
@@ -383,7 +441,7 @@ export default function TurmasScreen() {
                                 <Text>Crie outra turma para matricular este aluno.</Text>
                             ) : (
                                 turmasDestino.map((turma) => (
-                                    <Button
+                                    <BotaoTurma
                                         key={turma.id}
                                         title={turma.nome}
                                         disabled={ocupado}
@@ -402,7 +460,7 @@ export default function TurmasScreen() {
             {turmaSelecionada && podeGerenciar ? (
                 <>
                     <View style={styles.cartao}>
-                        <Text style={styles.titulo}>Compartilhar {turmaSelecionada.nome}</Text>
+                        <Text accessibilityRole="header" style={styles.titulo}>Compartilhar {turmaSelecionada.nome}</Text>
                         <TextInput
                             accessibilityLabel="E-mail do catequista"
                             placeholder="E-mail do catequista"
@@ -413,21 +471,80 @@ export default function TurmasScreen() {
                             editable={!ocupado}
                             style={styles.campo}
                         />
-                        <Button title="Compartilhar turma" disabled={ocupado} onPress={() => void alterarAcesso('compartilhar')} />
-                        <Button title="Retirar acesso" disabled={ocupado} onPress={() => void alterarAcesso('retirar')} />
+                        <BotaoTurma variante="principal" title="Compartilhar turma" disabled={ocupado} onPress={() => void alterarAcesso('compartilhar')} />
+                        <BotaoTurma variante="retirar" title="Retirar acesso" disabled={ocupado} onPress={() => void alterarAcesso('retirar')} />
                         {mensagemAcesso ? <Text accessibilityLiveRegion="polite">{mensagemAcesso}</Text> : null}
                     </View>
 
                     <View style={styles.cartao}>
-                        <Text style={styles.titulo}>Novo encontro em {turmaSelecionada.nome}</Text>
+                        <Text accessibilityRole="header" style={styles.titulo}>Novo encontro em {turmaSelecionada.nome}</Text>
                         <TextInput
                             accessibilityLabel="Data do encontro"
-                            placeholder="Data (AAAA-MM-DD)"
+                            placeholder="Data (DD/MM/AAAA)"
+                            keyboardType="number-pad"
                             value={dataEncontro}
-                            onChangeText={setDataEncontro}
+                            onChangeText={atualizarDataEncontro}
                             editable={!ocupado}
                             style={styles.campo}
                         />
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityState={{ expanded: calendarioAberto, disabled: ocupado }}
+                            disabled={ocupado}
+                            style={styles.botao}
+                            onPress={() => {
+                                if (!calendarioAberto) {
+                                    setMesCalendario(lerDataBrasileira(dataEncontro)?.data ?? new Date());
+                                }
+                                setCalendarioAberto(!calendarioAberto);
+                            }}
+                        >
+                            <Text style={styles.textoBotao}>{calendarioAberto ? 'Fechar calendário' : 'Escolher no calendário'}</Text>
+                            <Ionicons name="calendar-outline" size={20} color="#146283" accessible={false} />
+                        </Pressable>
+                        {calendarioAberto ? (
+                            <View style={styles.calendario}>
+                                <View style={styles.mesCalendario}>
+                                    <Pressable accessibilityRole="button" accessibilityLabel="Mês anterior" disabled={ocupado || (anoVisivel === 1000 && mesVisivel === 0)} style={styles.setaCalendario} onPress={() => setMesCalendario(new Date(anoVisivel, mesVisivel - 1, 1))}>
+                                        <Ionicons name="chevron-back" size={20} color="#146283" />
+                                    </Pressable>
+                                    <Text style={styles.textoBotao}>{formatoMes.format(primeiroDia)}</Text>
+                                    <Pressable accessibilityRole="button" accessibilityLabel="Próximo mês" disabled={ocupado || (anoVisivel === 9999 && mesVisivel === 11)} style={styles.setaCalendario} onPress={() => setMesCalendario(new Date(anoVisivel, mesVisivel + 1, 1))}>
+                                        <Ionicons name="chevron-forward" size={20} color="#146283" />
+                                    </Pressable>
+                                </View>
+                                <View style={styles.gradeCalendario}>
+                                    {diasDaSemana.map((dia) => (
+                                        <View key={dia} style={styles.diaCalendario}><Text style={styles.textoBotao}>{dia}</Text></View>
+                                    ))}
+                                    {Array.from({ length: primeiroDia.getDay() }, (_, indice) => (
+                                        <View key={`vazio-${indice}`} style={styles.diaCalendario} />
+                                    ))}
+                                    {Array.from({ length: totalDias }, (_, indice) => {
+                                        const data = new Date(anoVisivel, mesVisivel, indice + 1);
+                                        const valor = formatarDataBrasileira(data);
+                                        const selecionado = dataEncontro === valor;
+
+                                        return (
+                                            <Pressable
+                                                key={valor}
+                                                accessibilityRole="button"
+                                                accessibilityLabel={formatoDia.format(data)}
+                                                accessibilityState={{ selected: selecionado, disabled: ocupado }}
+                                                disabled={ocupado}
+                                                style={[styles.diaCalendario, selecionado && styles.botaoSelecionado]}
+                                                onPress={() => {
+                                                    setDataEncontro(valor);
+                                                    setCalendarioAberto(false);
+                                                }}
+                                            >
+                                                <Text style={styles.textoBotao}>{indice + 1}</Text>
+                                            </Pressable>
+                                        );
+                                    })}
+                                </View>
+                            </View>
+                        ) : null}
                         <TextInput
                             accessibilityLabel="Horário de início"
                             placeholder="Início (HH:mm)"
@@ -444,12 +561,47 @@ export default function TurmasScreen() {
                             editable={!ocupado}
                             style={styles.campo}
                         />
-                        <Button title={acao === 'encontro' ? 'Salvando…' : 'Salvar encontro'} disabled={ocupado} onPress={salvarEncontro} />
+                        <BotaoTurma variante="principal" title={acao === 'encontro' ? 'Salvando…' : 'Salvar encontro'} disabled={ocupado} onPress={salvarEncontro} />
                         {mensagemEncontro ? <Text accessibilityLiveRegion="polite">{mensagemEncontro}</Text> : null}
                     </View>
                 </>
             ) : null}
         </ScrollView>
+    );
+}
+
+type BotaoTurmaProps = {
+    title: string;
+    onPress: () => void;
+    disabled: boolean;
+    variante?: 'principal' | 'retirar';
+    selecionado?: boolean;
+};
+
+function BotaoTurma({ title, onPress, disabled, variante, selecionado }: BotaoTurmaProps) {
+    return (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled, selected: selecionado }}
+            disabled={disabled}
+            onPress={onPress}
+            style={({ pressed }) => [
+                styles.botao,
+                variante === 'principal' && styles.botaoPrincipal,
+                variante === 'retirar' && styles.botaoRetirar,
+                selecionado && styles.botaoSelecionado,
+                (pressed || disabled) && styles.botaoAtenuado,
+            ]}
+        >
+            <Text style={[
+                styles.textoBotao,
+                variante === 'principal' && styles.textoPrincipal,
+                variante === 'retirar' && styles.textoRetirar,
+            ]}>
+                {title}
+            </Text>
+            {selecionado ? <Ionicons name="checkmark-circle" size={20} color="#146283" accessible={false} /> : null}
+        </Pressable>
     );
 }
 
@@ -463,6 +615,43 @@ const styles = StyleSheet.create({
         paddingVertical: 24,
         gap: 14,
     },
+    capa: {
+        width: '100%',
+        maxWidth: 880,
+        alignSelf: 'center',
+        backgroundColor: '#146283',
+        borderRadius: 20,
+        padding: 20,
+        gap: 8,
+    },
+    tituloCapa: { color: '#fff', fontSize: 28, fontWeight: '700' },
+    textoCapa: { color: '#fff', fontSize: 15, fontWeight: '600' },
+    botao: {
+        minHeight: 48,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        borderWidth: 1,
+        borderColor: '#d3dfed',
+        borderRadius: 12,
+        backgroundColor: '#f7faff',
+    },
+    botaoPrincipal: { backgroundColor: '#146283', borderColor: '#146283', justifyContent: 'center' },
+    botaoRetirar: { backgroundColor: '#fff', borderColor: '#d7a2a9', justifyContent: 'center' },
+    botaoSelecionado: { backgroundColor: '#d9edfa', borderColor: '#146283' },
+    botaoAtenuado: { opacity: 0.65 },
+    textoBotao: { flexShrink: 1, color: '#172f4e', fontSize: 15, fontWeight: '700' },
+    textoPrincipal: { color: '#fff' },
+    textoRetirar: { color: '#a02231' },
+    linhaAluno: { color: '#172f4e', paddingVertical: 8 },
+    calendario: { borderWidth: 1, borderColor: '#dbe5f2', borderRadius: 12, overflow: 'hidden' },
+    mesCalendario: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#f7faff' },
+    setaCalendario: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+    gradeCalendario: { flexDirection: 'row', flexWrap: 'wrap' },
+    diaCalendario: { width: '14.2857%', minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
     cartao: {
         width: '100%',
         maxWidth: 880,
