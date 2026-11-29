@@ -314,8 +314,8 @@ export default function TurmasScreen() {
     const ocupado = acao !== null;
 
     return (
-        <ScrollView style={styles.tela} contentContainerStyle={styles.conteudo}>
-            <View style={styles.secao}>
+        <ScrollView style={styles.tela} contentContainerStyle={styles.conteudo} keyboardShouldPersistTaps="handled">
+            <View style={styles.cartao}>
                 <Text style={styles.titulo}>Turmas no Supabase</Text>
                 <TextInput
                     accessibilityLabel="Nome da turma"
@@ -351,7 +351,7 @@ export default function TurmasScreen() {
             </View>
 
             {turmaSelecionada ? (
-                <View style={styles.secao}>
+                <View style={styles.cartao}>
                     <Text style={styles.titulo}>Alunos de {turmaSelecionada.nome}</Text>
 
                     {erroAlunos ? (
@@ -401,7 +401,7 @@ export default function TurmasScreen() {
 
             {turmaSelecionada && podeGerenciar ? (
                 <>
-                    <View style={styles.secao}>
+                    <View style={styles.cartao}>
                         <Text style={styles.titulo}>Compartilhar {turmaSelecionada.nome}</Text>
                         <TextInput
                             accessibilityLabel="E-mail do catequista"
@@ -418,7 +418,7 @@ export default function TurmasScreen() {
                         {mensagemAcesso ? <Text accessibilityLiveRegion="polite">{mensagemAcesso}</Text> : null}
                     </View>
 
-                    <View style={styles.secao}>
+                    <View style={styles.cartao}>
                         <Text style={styles.titulo}>Novo encontro em {turmaSelecionada.nome}</Text>
                         <TextInput
                             accessibilityLabel="Data do encontro"
@@ -454,10 +454,50 @@ export default function TurmasScreen() {
 }
 
 const styles = StyleSheet.create({
-    tela: { flex: 1, backgroundColor: '#fff' },
-    conteudo: { padding: 20, gap: 20 },
-    secao: { gap: 8 },
-    titulo: { fontWeight: 'bold' },
-    campo: { borderWidth: 1, borderColor: '#ddd', padding: 12 },
-    mensagemMatricula: { minHeight: 22 },
+    tela: {
+        flex: 1,
+        backgroundColor: '#edf3fa',
+    },
+    conteudo: {
+        paddingHorizontal: 16,
+        paddingVertical: 24,
+        gap: 14,
+    },
+    cartao: {
+        width: '100%',
+        maxWidth: 880,
+        alignSelf: 'center',
+        backgroundColor: '#fff',
+        borderWidth: 1,
+        borderColor: '#dbe5f2',
+        borderRadius: 18,
+        padding: 16,
+        gap: 12,
+    },
+    secao: {
+        gap: 8,
+        paddingTop: 12,
+        borderTopWidth: 1,
+        borderTopColor: '#dbe5f2',
+    },
+    titulo: {
+        color: '#172f4e',
+        fontSize: 20,
+        fontWeight: '700',
+    },
+    campo: {
+        minHeight: 48,
+        backgroundColor: '#f7faff',
+        borderWidth: 1,
+        borderColor: '#d3dfed',
+        borderRadius: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        color: '#172f4e',
+        fontSize: 16,
+    },
+    mensagemMatricula: {
+        minHeight: 22,
+        color: '#486078',
+    },
 });
