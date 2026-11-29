@@ -25,7 +25,7 @@ function formatarHorario(minutos: number) {
     return `${hora}:${minuto}`;
 }
 
-export function ChamadaSupabase({ usuario }: { usuario: string }) {
+export function ChamadaSupabase() {
     const [escolhendoTurma, setEscolhendoTurma] = useState(false);
     const [mostrandoChamada, setMostrandoChamada] = useState(false);
     const [turmas, setTurmas] = useState<Turma[] | null>(null);
@@ -280,7 +280,6 @@ export function ChamadaSupabase({ usuario }: { usuario: string }) {
     return (
         <View style={styles.paineis}>
             <View style={styles.capa}>
-                {usuario ? <Text style={styles.textoCapa}>{usuario}</Text> : null}
                 <Text accessibilityRole="header" style={styles.tituloCapa}>
                     {turmaSelecionada?.nome ?? 'Minhas turmas'}
                 </Text>

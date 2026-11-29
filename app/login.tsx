@@ -4,6 +4,9 @@ import { useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 export default function LoginScreen() {
+    const [modoSolicitacao, setModoSolicitacao] = useState(false);
+    const [nome, setNome] = useState('');
+    const [sobrenome, setSobrenome] = useState('');
     const [email, setEmail] = useState('');
     const [senha, setSenha] = useState('');
     const [mensagem, setMensagem] = useState('');
@@ -46,6 +49,14 @@ export default function LoginScreen() {
     async function solicitarAcesso() {
         if (operacaoEmAndamento.current) return;
 
+        const nomeLimpo = nome.trim();
+        const sobrenomeLimpo = sobrenome.trim();
+
+        if (!nomeLimpo || !sobrenomeLimpo) {
+            setMensagem('Preencha o nome e o sobrenome.');
+            return;
+        }
+
         const emailLimpo = email.trim();
 
         if (!emailLimpo || !senha.trim()) {
@@ -61,10 +72,12 @@ export default function LoginScreen() {
             const { data, error } = await supabase.auth.signUp({
                 email: emailLimpo,
                 password: senha,
-                options:
-                    Platform.OS === 'web'
+                options: {
+                    data: { nome: nomeLimpo, sobrenome: sobrenomeLimpo },
+                    ...(Platform.OS === 'web'
                         ? { emailRedirectTo: `${window.location.origin}/login` }
-                        : undefined,
+                        : {}),
+                },
             });
 
             if (error) {
@@ -77,6 +90,7 @@ export default function LoginScreen() {
             }
 
             setSenha('');
+            setModoSolicitacao(false);
 
             if (!data.session) {
                 setMensagem(
@@ -103,8 +117,29 @@ export default function LoginScreen() {
                         <Ionicons name="book-outline" color="#fff" size={38} accessible={false} />
                     </View>
                     <Text style={styles.titulo} accessibilityRole="header">Catequese</Text>
-                    <Text style={styles.subtitulo}>Acesso do catequista</Text>
+                    <Text style={styles.subtitulo}>{modoSolicitacao ? 'Solicitação de acesso' : 'Acesso do catequista'}</Text>
                 </View>
+
+                {modoSolicitacao ? (
+                    <>
+                        <View style={styles.campo}>
+                            <Text style={styles.rotulo}>Nome</Text>
+                            <View style={styles.caixaInput}>
+                                <TextInput accessibilityLabel="Nome" autoComplete="given-name" autoCapitalize="words"
+                                    value={nome} onChangeText={setNome} maxLength={80}
+                                    editable={!processando} style={styles.input} />
+                            </View>
+                        </View>
+                        <View style={styles.campo}>
+                            <Text style={styles.rotulo}>Sobrenome</Text>
+                            <View style={styles.caixaInput}>
+                                <TextInput accessibilityLabel="Sobrenome" autoComplete="family-name" autoCapitalize="words"
+                                    value={sobrenome} onChangeText={setSobrenome} maxLength={120}
+                                    editable={!processando} style={styles.input} />
+                            </View>
+                        </View>
+                    </>
+                ) : null}
 
                 <View style={styles.campo}>
                     <Text style={styles.rotulo}>E-mail</Text>
@@ -138,7 +173,7 @@ export default function LoginScreen() {
                             onChangeText={setSenha}
                             secureTextEntry
                             autoCapitalize="none"
-                            autoComplete="current-password"
+                            autoComplete={modoSolicitacao ? "new-password" : "current-password"}
                             editable={!processando}
                             style={styles.input}
                         />
@@ -154,27 +189,30 @@ export default function LoginScreen() {
                 <Pressable
                     accessibilityRole="button"
                     disabled={processando}
-                    onPress={() => void entrar()}
+                    onPress={() => void (modoSolicitacao ? solicitarAcesso() : entrar())}
                     style={({ pressed }) => [
                         styles.botao,
                         styles.botaoPrincipal,
                         (pressed || processando) && styles.botaoAtenuado,
                     ]}
                 >
-                    <Text style={styles.textoPrincipal}>Entrar</Text>
+                    <Text style={styles.textoPrincipal}>{modoSolicitacao ? 'Enviar solicitação' : 'Entrar'}</Text>
                 </Pressable>
 
                 <Pressable
                     accessibilityRole="button"
                     disabled={processando}
-                    onPress={() => void solicitarAcesso()}
+                    onPress={() => {
+                        setModoSolicitacao((atual) => !atual);
+                        setMensagem('');
+                    }}
                     style={({ pressed }) => [
                         styles.botao,
                         styles.botaoSecundario,
                         (pressed || processando) && styles.botaoAtenuado,
                     ]}
                 >
-                    <Text style={styles.textoSecundario}>Solicitar acesso</Text>
+                    <Text style={styles.textoSecundario}>{modoSolicitacao ? 'Voltar para entrar' : 'Solicitar acesso'}</Text>
                 </Pressable>
             </View>
         </ScrollView>

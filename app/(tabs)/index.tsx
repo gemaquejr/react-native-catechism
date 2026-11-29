@@ -1,44 +1,10 @@
 import { ChamadaSupabase } from '@/components/ChamadaSupabase';
-import { supabase } from '@/lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 export default function HomeScreen() {
   const router = useRouter();
-  const [usuario, setUsuario] = useState('');
-
-  useEffect(() => {
-    let ativo = true;
-
-    async function carregarUsuario() {
-      try {
-        const { data, error } = await supabase.auth.getSession();
-        if (error) throw error;
-
-        const conta = data.session?.user;
-        const nome = conta?.user_metadata?.nome;
-
-        if (ativo) {
-          setUsuario(
-            typeof nome === 'string' && nome.trim()
-              ? nome.trim()
-              : conta?.email ?? '',
-          );
-        }
-      } catch (error) {
-        console.error(error);
-      }
-    }
-
-    void carregarUsuario();
-
-    return () => {
-      ativo = false;
-    };
-  }, []);
-
   return (
     <ScrollView style={styles.tela} contentContainerStyle={styles.conteudo}>
       <View style={styles.painel}>
@@ -57,7 +23,7 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        <ChamadaSupabase usuario={usuario} />
+        <ChamadaSupabase />
       </View>
     </ScrollView>
   );

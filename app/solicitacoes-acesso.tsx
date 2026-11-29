@@ -6,6 +6,7 @@ import { Button, FlatList, Text, View } from 'react-native';
 type Solicitacao = {
     usuario_id: string;
     email: string;
+    nome_completo: string | null;
 };
 
 export default function SolicitacoesAcessoScreen() {
@@ -76,10 +77,11 @@ export default function SolicitacoesAcessoScreen() {
                     ListEmptyComponent={<Text>Nenhuma solicitação pendente.</Text>}
                     renderItem={({ item }) => (
                         <View style={{ gap: 6, marginBottom: 16 }}>
+                            <Text style={{ fontWeight: '700' }}>{item.nome_completo || 'Nome não informado'}</Text>
                             <Text>{item.email}</Text>
                             <Button
                                 title={aprovandoId === item.usuario_id ? 'Aprovando…' : 'Aprovar'}
-                                accessibilityLabel={`Aprovar acesso de ${item.email}`}
+                                accessibilityLabel={`Aprovar acesso de ${item.nome_completo || item.email}`}
                                 disabled={aprovandoId !== null}
                                 onPress={() => void aprovar(item)}
                             />
