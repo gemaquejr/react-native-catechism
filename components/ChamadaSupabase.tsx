@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Button, Text, View } from 'react-native';
 
 type Turma = { id: string; nome: string };
@@ -31,6 +31,17 @@ export function ChamadaSupabase() {
     const [dados, setDados] = useState<DadosDaTurma | null>(null);
     const [erroTurmas, setErroTurmas] = useState('');
     const [erroDados, setErroDados] = useState('');
+    const [encontroId, setEncontroId] = useState<string | null>(null);
+    const [presencas, setPresencas] = useState<{
+        encontroId: string;
+        revisao: number;
+        alunosIds: string[];
+    } | null>(null);
+    const [erroPresencas, setErroPresencas] = useState('');
+    const [mensagemPresenca, setMensagemPresenca] = useState('');
+    const [salvandoPresenca, setSalvandoPresenca] = useState(false);
+    const [revisaoPresencas, setRevisaoPresencas] = useState(0);
+    const gravandoPresenca = useRef(false);
 
     useFocusEffect(
         useCallback(() => {
@@ -124,6 +135,94 @@ export function ChamadaSupabase() {
 
     const dadosDaTurma = dados?.turmaId === turmaId ? dados : null;
 
+    const encontroSelecionado = dadosDaTurma?.encontros.find(
+        (encontro) => encontro.id === encontroId,
+    );
+    const encontroSelecionadoId = encontroSelecionado?.id;
+    const presencasDoEncontro =
+        presencas &&
+            presencas.encontroId === encontroSelecionadoId &&
+            presencas.revisao === revisaoPresencas
+            ? presencas
+            : null;
+
+    useFocusEffect(
+        useCallback(() => {
+            if (!encontroSelecionadoId) return;
+
+            const id = encontroSelecionadoId;
+            let ativo = true;
+            setPresencas(null);
+            setErroPresencas('');
+
+            async function carregarPresencas() {
+                try {
+                    const { data, error } = await supabase
+                        .from('presencas')
+                        .select('aluno_id')
+                        .eq('encontro_id', id);
+
+                    if (error) throw error;
+
+                    if (ativo) {
+                        setPresencas({
+                            encontroId: id,
+                            revisao: revisaoPresencas,
+                            alunosIds: (data ?? []).map((item) => item.aluno_id),
+                        });
+                    }
+                } catch {
+                    if (ativo) setErroPresencas('Não foi possível carregar as presenças.');
+                }
+            }
+
+            void carregarPresencas();
+
+            return () => {
+                ativo = false;
+            };
+        }, [encontroSelecionadoId, revisaoPresencas]),
+    );
+
+    async function alternarPresenca(alunoId: string) {
+        if (!encontroSelecionadoId || !presencasDoEncontro || gravandoPresenca.current) {
+            return;
+        }
+
+        const id = encontroSelecionadoId;
+        const presente = !presencasDoEncontro.alunosIds.includes(alunoId);
+
+        gravandoPresenca.current = true;
+        setSalvandoPresenca(true);
+        setMensagemPresenca('');
+
+        try {
+            const { error } = await supabase.rpc('definir_presenca', {
+                p_encontro_id: id,
+                p_aluno_id: alunoId,
+                p_presente: presente,
+            });
+
+            if (error) {
+                setMensagemPresenca(
+                    error.code === '23P01'
+                        ? 'O aluno já tem presença em outra turma em um horário sobreposto.'
+                        : error.code === '42501'
+                            ? 'Sua conta não pode registrar esta presença.'
+                            : 'Não foi possível salvar a presença. Tente novamente.',
+                );
+                return;
+            }
+
+            setRevisaoPresencas((atual) => atual + 1);
+        } catch {
+            setMensagemPresenca('Não foi possível salvar a presença. Tente novamente.');
+        } finally {
+            gravandoPresenca.current = false;
+            setSalvandoPresenca(false);
+        }
+    }
+
     return (
         <View style={{ gap: 8, marginBottom: 16 }}>
             <Text style={{ fontWeight: 'bold' }}>Chamada no Supabase</Text>
@@ -136,10 +235,13 @@ export function ChamadaSupabase() {
                 <Button
                     key={turma.id}
                     title={turma.id === turmaId ? `Selecionada: ${turma.nome}` : turma.nome}
+                    disabled={salvandoPresenca}
                     onPress={() => {
                         if (turma.id === turmaId) return;
                         setErroDados('');
                         setTurmaId(turma.id);
+                        setEncontroId(null);
+                        setMensagemPresenca('')
                     }}
                 />
             ))}
@@ -152,16 +254,66 @@ export function ChamadaSupabase() {
                     <Text style={{ fontWeight: 'bold' }}>Encontros</Text>
                     {dadosDaTurma.encontros.length === 0 ? <Text>Nenhum encontro cadastrado.</Text> : null}
                     {dadosDaTurma.encontros.map((encontro) => (
-                        <Text key={encontro.id}>
-                            {encontro.data} · {formatarHorario(encontro.inicio_em_minutos)}–{formatarHorario(encontro.fim_em_minutos)}
-                        </Text>
+                        <Button
+                            key={encontro.id}
+                            title={`${encontro.id === encontroId ? 'Selecionado: ' : ''}${encontro.data} · ${formatarHorario(encontro.inicio_em_minutos)}–${formatarHorario(encontro.fim_em_minutos)}`}
+                            disabled={salvandoPresenca}
+                            onPress={() => {
+                                setEncontroId(encontro.id);
+                                setMensagemPresenca('');
+                            }}
+                        />
                     ))}
 
                     <Text style={{ fontWeight: 'bold' }}>Alunos matriculados</Text>
-                    {dadosDaTurma.alunos.length === 0 ? <Text>Nenhum aluno matriculado.</Text> : null}
-                    {dadosDaTurma.alunos.map((aluno) => (
-                        <Text key={aluno.id}>{aluno.nome}</Text>
-                    ))}
+
+                    {mensagemPresenca ? (
+                        <Text accessibilityLiveRegion="polite">{mensagemPresenca}</Text>
+                    ) : null}
+
+                    {encontroSelecionado ? (
+                        <>
+                            <Button
+                                title="Atualizar presenças"
+                                disabled={salvandoPresenca}
+                                onPress={() => {
+                                    setMensagemPresenca('');
+                                    setRevisaoPresencas((atual) => atual + 1);
+                                }}
+                            />
+
+                            {erroPresencas ? (
+                                <Text>{erroPresencas}</Text>
+                            ) : presencasDoEncontro ? (
+                                <Text>👥 Presentes: {presencasDoEncontro.alunosIds.length}</Text>
+                            ) : (
+                                <Text>Carregando presenças…</Text>
+                            )}
+                        </>
+                    ) : (
+                        <Text>Selecione um encontro para fazer a chamada.</Text>
+                    )}
+
+                    {dadosDaTurma.alunos.length === 0 ? (
+                        <Text>Nenhum aluno matriculado.</Text>
+                    ) : (
+                        dadosDaTurma.alunos.map((aluno) => {
+                            const presente = presencasDoEncontro?.alunosIds.includes(aluno.id) ?? false;
+
+                            return (
+                                <Button
+                                    key={aluno.id}
+                                    title={
+                                        presencasDoEncontro
+                                            ? `${aluno.nome} · ${presente ? 'Presente' : 'Ausente'}`
+                                            : aluno.nome
+                                    }
+                                    disabled={!presencasDoEncontro || salvandoPresenca}
+                                    onPress={() => void alternarPresenca(aluno.id)}
+                                />
+                            );
+                        })
+                    )}
                 </>
             ) : null}
         </View>
