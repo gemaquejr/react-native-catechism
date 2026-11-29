@@ -13,6 +13,7 @@ import {
   View
 } from 'react-native';
 
+import { ChamadaSupabase } from '@/components/ChamadaSupabase';
 import { supabase } from '@/lib/supabase';
 import { listarEncontros } from '@/storage/encontros';
 import { listarMatriculas } from '@/storage/matriculas';
@@ -232,6 +233,9 @@ export default function HomeScreen() {
         <Text style={{ fontSize: 14, color: '#666' }}>
           👤 {usuario}
         </Text>
+
+        <ChamadaSupabase />
+        <Text style={{ fontWeight: 'bold' }}>Chamada local</Text>
 
         <Text>Selecione a turma da chamada</Text>
         {turmas.map((turma) => (
