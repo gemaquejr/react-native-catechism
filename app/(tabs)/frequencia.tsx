@@ -1,0 +1,270 @@
+import { supabase } from '@/lib/supabase';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+type Turma = { id: string; nome: string };
+type Encontro = { id: string; data: string; inicio_em_minutos: number; fim_em_minutos: number };
+
+const diasDaSemana = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const formatoMes = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' });
+const formatoDia = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long' });
+
+function dataIso(data: Date) {
+    const mes = String(data.getMonth() + 1).padStart(2, '0');
+    const dia = String(data.getDate()).padStart(2, '0');
+    return `${data.getFullYear()}-${mes}-${dia}`;
+}
+
+function horario(minutos: number) {
+    return `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`;
+}
+
+export default function FrequenciaScreen() {
+    const [turmas, setTurmas] = useState<Turma[] | null>(null);
+    const [turmaId, setTurmaId] = useState<string | null>(null);
+    const [mes, setMes] = useState(() => new Date());
+    const [diaSelecionado, setDiaSelecionado] = useState(() => new Date().getDate());
+    const [erroTurmas, setErroTurmas] = useState(false);
+    const [mesCarregado, setMesCarregado] = useState<{
+        chave: string;
+        encontros: Encontro[];
+        erro?: boolean;
+    } | null>(null);
+    const [resumo, setResumo] = useState<{
+        chave: string;
+        totais: Record<string, number>;
+        erro?: boolean;
+    } | null>(null);
+
+    const ano = mes.getFullYear();
+    const indiceMes = mes.getMonth();
+    const primeiroDia = new Date(ano, indiceMes, 1);
+    const inicio = dataIso(primeiroDia);
+    const limite = dataIso(new Date(ano, indiceMes + 1, 1));
+    const diasNoMes = new Date(ano, indiceMes + 1, 0).getDate();
+    const dataSelecionada = new Date(ano, indiceMes, diaSelecionado);
+    const diaIso = dataIso(dataSelecionada);
+    const chaveMes = `${turmaId}/${inicio}`;
+    const calendario = mesCarregado?.chave === chaveMes ? mesCarregado : null;
+    const encontrosDoDia = calendario?.encontros.filter((encontro) => encontro.data === diaIso);
+    const idsDoDia = encontrosDoDia?.map((encontro) => encontro.id).join(',') ?? '';
+    const chaveDia = `${chaveMes}/${diaIso}/${idsDoDia}`;
+
+    useFocusEffect(useCallback(() => {
+        let ativo = true;
+        setErroTurmas(false);
+        setTurmas(null);
+
+        async function carregarTurmas() {
+            const { data, error } = await supabase.from('turmas').select('id, nome').order('nome');
+            if (error) throw error;
+            if (!ativo) return;
+
+            const lista = data ?? [];
+            setTurmas(lista);
+            setTurmaId((atual) => lista.some((turma) => turma.id === atual) ? atual : lista[0]?.id ?? null);
+        }
+
+        void carregarTurmas().catch(() => {
+            if (ativo) setErroTurmas(true);
+        });
+
+        return () => { ativo = false; };
+    }, []));
+
+    useFocusEffect(useCallback(() => {
+        if (!turmaId) return;
+        let ativo = true;
+        setMesCarregado(null);
+
+        async function carregarMes(id: string) {
+            const { data, error } = await supabase
+                .from('encontros')
+                .select('id, data, inicio_em_minutos, fim_em_minutos')
+                .eq('turma_id', id)
+                .gte('data', inicio)
+                .lt('data', limite)
+                .order('data')
+                .order('inicio_em_minutos');
+
+            if (error) throw error;
+            if (ativo) setMesCarregado({ chave: chaveMes, encontros: data ?? [] });
+        }
+
+        void carregarMes(turmaId).catch(() => {
+            if (ativo) setMesCarregado({ chave: chaveMes, encontros: [], erro: true });
+        });
+
+        return () => { ativo = false; };
+    }, [chaveMes, inicio, limite, turmaId]));
+
+    useFocusEffect(useCallback(() => {
+        if (!idsDoDia) return;
+        let ativo = true;
+        setResumo(null);
+
+        async function carregarPresencas() {
+            const totais = await Promise.all(idsDoDia.split(',').map(async (id) => {
+                const { count, error } = await supabase
+                    .from('presencas')
+                    .select('aluno_id', { count: 'exact', head: true })
+                    .eq('encontro_id', id);
+
+                if (error) throw error;
+                if (count === null) throw new Error('Contagem indisponível.');
+                return [id, count] as const;
+            }));
+
+            if (ativo) setResumo({ chave: chaveDia, totais: Object.fromEntries(totais) });
+        }
+
+        void carregarPresencas().catch(() => {
+            if (ativo) setResumo({ chave: chaveDia, totais: {}, erro: true });
+        });
+
+        return () => { ativo = false; };
+    }, [chaveDia, idsDoDia]));
+
+    function mudarMes(delta: number) {
+        setMes((atual) => new Date(atual.getFullYear(), atual.getMonth() + delta, 1));
+        setDiaSelecionado(1);
+    }
+
+    const resumoDoDia = resumo?.chave === chaveDia ? resumo : null;
+    const diasComEncontro = new Set(calendario?.encontros.map((encontro) => encontro.data));
+
+    return (
+        <ScrollView style={styles.tela} contentContainerStyle={styles.conteudo}>
+            <View style={styles.painel}>
+                <View style={styles.capa}>
+                    <Text accessibilityRole="header" style={styles.tituloCapa}>Frequência</Text>
+                </View>
+
+                <View style={styles.cartao}>
+                    <Text accessibilityRole="header" style={styles.titulo}>Turma</Text>
+                    {erroTurmas ? <Text style={styles.erro}>Não foi possível carregar as turmas.</Text> : null}
+                    {!erroTurmas && turmas === null ? <Text style={styles.texto}>Carregando turmas…</Text> : null}
+                    {turmas?.length === 0 ? <Text style={styles.texto}>Nenhuma turma disponível.</Text> : null}
+                    <View style={styles.opcoes}>
+                        {turmas?.map((turma) => (
+                            <Pressable
+                                key={turma.id}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: turmaId === turma.id }}
+                                onPress={() => setTurmaId(turma.id)}
+                                style={[styles.turma, turmaId === turma.id && styles.selecionado]}
+                            >
+                                <Text style={styles.tituloCurto}>{turma.nome}</Text>
+                            </Pressable>
+                        ))}
+                    </View>
+                </View>
+
+                {turmas?.some((turma) => turma.id === turmaId) ? (
+                    <>
+                        <View style={styles.calendario}>
+                            <View style={styles.navegacao}>
+                                <Pressable accessibilityRole="button" accessibilityLabel="Mês anterior" onPress={() => mudarMes(-1)} style={styles.seta}>
+                                    <Ionicons name="chevron-back" color="#fff" size={24} />
+                                </Pressable>
+                                <Text accessibilityRole="header" style={styles.mes}>{formatoMes.format(primeiroDia)}</Text>
+                                <Pressable accessibilityRole="button" accessibilityLabel="Próximo mês" onPress={() => mudarMes(1)} style={styles.seta}>
+                                    <Ionicons name="chevron-forward" color="#fff" size={24} />
+                                </Pressable>
+                            </View>
+                            <View style={styles.grade}>
+                                {diasDaSemana.map((dia) => (
+                                    <View key={dia} style={styles.celula}>
+                                        <Text style={styles.tituloCurto}>{dia}</Text>
+                                    </View>
+                                ))}
+                                {Array.from({ length: primeiroDia.getDay() }, (_, indice) => (
+                                    <View key={`vazio-${indice}`} style={styles.celula} />
+                                ))}
+                                {Array.from({ length: diasNoMes }, (_, indice) => {
+                                    const dia = indice + 1;
+                                    const data = new Date(ano, indiceMes, dia);
+                                    const temEncontro = diasComEncontro.has(dataIso(data));
+
+                                    return (
+                                        <Pressable
+                                            key={dia}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={`${formatoDia.format(data)}${temEncontro ? ', com encontro' : ''}`}
+                                            accessibilityState={{ selected: dia === diaSelecionado }}
+                                            onPress={() => setDiaSelecionado(dia)}
+                                            style={styles.celula}
+                                        >
+                                            <View style={[styles.numero, dia === diaSelecionado && styles.selecionado]}>
+                                                <Text style={styles.tituloCurto}>{dia}</Text>
+                                                {temEncontro ? <View style={styles.marcador} /> : null}
+                                            </View>
+                                        </Pressable>
+                                    );
+                                })}
+                            </View>
+                            <Text style={styles.legenda}>● Dia com encontro</Text>
+                        </View>
+
+                        <View style={styles.cartao}>
+                            <Text accessibilityRole="header" style={styles.titulo}>{formatoDia.format(dataSelecionada)}</Text>
+                            {calendario?.erro ? (
+                                <Text style={styles.erro}>Não foi possível carregar os encontros.</Text>
+                            ) : !encontrosDoDia ? (
+                                <Text style={styles.texto}>Carregando encontros…</Text>
+                            ) : encontrosDoDia.length === 0 ? (
+                                <Text style={styles.texto}>Nenhum encontro nesta data.</Text>
+                            ) : (
+                                <>
+                                    {encontrosDoDia.map((encontro) => (
+                                        <View key={encontro.id} style={styles.encontro}>
+                                            <Text style={styles.tituloCurto}>
+                                                {horario(encontro.inicio_em_minutos)}–{horario(encontro.fim_em_minutos)}
+                                            </Text>
+                                            {resumoDoDia && !resumoDoDia.erro ? (
+                                                <Text style={styles.texto}>Presenças registradas: {resumoDoDia.totais[encontro.id]}</Text>
+                                            ) : null}
+                                        </View>
+                                    ))}
+                                    {resumoDoDia?.erro ? (
+                                        <Text style={styles.erro}>Não foi possível carregar as presenças.</Text>
+                                    ) : !resumoDoDia ? (
+                                        <Text style={styles.texto}>Carregando presenças…</Text>
+                                    ) : null}
+                                </>
+                            )}
+                        </View>
+                    </>
+                ) : null}
+            </View>
+        </ScrollView>
+    );
+}
+
+const styles = StyleSheet.create({
+    tela: { flex: 1, backgroundColor: '#edf3fa' },
+    conteudo: { padding: 16 },
+    painel: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: 14 },
+    capa: { backgroundColor: '#146283', padding: 20, borderRadius: 20 },
+    tituloCapa: { color: '#fff', fontSize: 28, fontWeight: '700' },
+    cartao: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: '#dbe5f2', padding: 16, gap: 8 },
+    titulo: { color: '#172f4e', fontSize: 20, fontWeight: '700' },
+    tituloCurto: { color: '#172f4e', fontWeight: '700' },
+    texto: { color: '#486078' },
+    erro: { color: '#a02231' },
+    opcoes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    turma: { minHeight: 48, justifyContent: 'center', borderRadius: 12, backgroundColor: '#f7faff', paddingHorizontal: 12 },
+    selecionado: { backgroundColor: '#d9edfa' },
+    calendario: { backgroundColor: '#fff', borderRadius: 18, borderWidth: 1, borderColor: '#dbe5f2', overflow: 'hidden' },
+    navegacao: { backgroundColor: '#233e61', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    seta: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+    mes: { color: '#fff', fontSize: 17, fontWeight: '700', textAlign: 'center', flex: 1 },
+    grade: { flexDirection: 'row', flexWrap: 'wrap' },
+    celula: { width: '14.2857%', minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+    numero: { width: '100%', maxWidth: 42, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
+    marcador: { position: 'absolute', bottom: 4, width: 5, height: 5, borderRadius: 3, backgroundColor: '#146283' },
+    legenda: { color: '#146283', paddingHorizontal: 16, paddingBottom: 14, paddingTop: 4 },
+    encontro: { backgroundColor: '#f7faff', borderRadius: 10, padding: 12, gap: 4 },
+});
