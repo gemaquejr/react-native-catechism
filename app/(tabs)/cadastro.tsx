@@ -1,22 +1,13 @@
 import { AcessoAdminContext } from '@/lib/acessoContext';
-import { useArmazenamentoLocal } from '@/lib/armazenamentoLocal';
 import { supabase } from '@/lib/supabase';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useContext, useRef, useState } from 'react';
-import { Alert, Button, Text, TextInput, TouchableOpacity, View } from 'react-native';
-
-type Aluno = {
-    id: string;
-    nome: string;
-    pai: string;
-    mae: string;
-};
+import { Button, Text, TextInput, View } from 'react-native';
 
 export default function CadastroScreen() {
     const [nome, setNome] = useState('');
     const [pai, setPai] = useState('');
     const [mae, setMae] = useState('');
-    const [erro, setErro] = useState('');
     const [salvando, setSalvando] = useState(false);
     const gravacaoEmAndamento = useRef(false);
 
@@ -27,53 +18,6 @@ export default function CadastroScreen() {
     const [turmaCompartilhadaId, setTurmaCompartilhadaId] = useState<string | null>(null);
     const [erroTurmasCompartilhadas, setErroTurmasCompartilhadas] = useState('');
     const [mensagemCadastroCompartilhado, setMensagemCadastroCompartilhado] = useState('');
-
-    const router = useRouter();
-    const armazenamentoLocal = useArmazenamentoLocal();
-
-    async function adicionarAluno() {
-        if (gravacaoEmAndamento.current) return;
-
-        const nomeLimpo = nome.trim();
-
-        if (!nomeLimpo) {
-            setErro('Informe o nome do aluno.');
-            return;
-        }
-
-        gravacaoEmAndamento.current = true;
-        setSalvando(true);
-        setErro('');
-
-        try {
-            const dados = await armazenamentoLocal.getItem('alunos');
-            const alunos: Aluno[] = dados === null ? [] : JSON.parse(dados);
-            const novoAluno: Aluno = {
-                id: Date.now().toString(),
-                nome: nomeLimpo,
-                pai,
-                mae,
-            };
-
-            await armazenamentoLocal.setItem(
-                'alunos',
-                JSON.stringify([...alunos, novoAluno]),
-            );
-        } catch (error) {
-            console.error(error);
-            setErro('Não foi possível salvar o cadastro. Tente novamente.');
-            return;
-        } finally {
-            gravacaoEmAndamento.current = false;
-            setSalvando(false);
-        }
-
-        setNome('');
-        setPai('');
-        setMae('');
-        Alert.alert('Sucesso', 'Aluno cadastrado ✅');
-        router.back();
-    }
 
     useFocusEffect(useCallback(() => {
         let ativo = true;
@@ -161,58 +105,45 @@ export default function CadastroScreen() {
             <TextInput placeholder="Nome do pai" value={pai} onChangeText={setPai} style={input} />
             <TextInput placeholder="Nome da mãe" value={mae} onChangeText={setMae} style={input} />
 
-            {erro ? <Text style={{ color: '#b91c1c', marginBottom: 10 }}>{erro}</Text> : null}
+            <Text style={{ fontWeight: 'bold', marginVertical: 8 }}>
+                Turma do aluno
+            </Text>
 
-            <TouchableOpacity
-                disabled={salvando}
-                onPress={adicionarAluno}
-                style={{
-                    backgroundColor: '#007bff',
-                    padding: 12,
-                    borderRadius: 8,
-                    alignItems: 'center'
-                }}
-            >
+            {erroTurmasCompartilhadas ? (
+                <Text>{erroTurmasCompartilhadas}</Text>
+            ) : turmasCompartilhadas === null ? (
+                <Text>Carregando turmas…</Text>
+            ) : turmasCompartilhadas.length === 0 ? (
+                <Text>Você ainda não tem turmas disponíveis para cadastro.</Text>
+            ) : (
+                turmasCompartilhadas.map((turma) => (
+                    <Button
+                        key={turma.id}
+                        title={turma.id === turmaCompartilhadaId ? `Selecionada: ${turma.nome}` : turma.nome}
+                        disabled={salvando}
+                        onPress={() => {
+                            setTurmaCompartilhadaId(turma.id);
+                            setMensagemCadastroCompartilhado('');
+                        }}
+                    />
+                ))
+            )}
 
-                <Text style={{ fontWeight: 'bold', marginVertical: 8 }}>
-                    Turma compartilhada
+            <Button
+                title={salvando ? 'Salvando…' : 'Cadastrar na turma selecionada'}
+                disabled={
+                    salvando ||
+                    Boolean(erroTurmasCompartilhadas) ||
+                    !turmasCompartilhadas?.some((turma) => turma.id === turmaCompartilhadaId)
+                }
+                onPress={() => void cadastrarNaTurmaCompartilhada()}
+            />
+
+            {mensagemCadastroCompartilhado ? (
+                <Text accessibilityLiveRegion="polite">
+                    {mensagemCadastroCompartilhado}
                 </Text>
-
-                {erroTurmasCompartilhadas ? (
-                    <Text>{erroTurmasCompartilhadas}</Text>
-                ) : turmasCompartilhadas === null ? (
-                    <Text>Carregando turmas…</Text>
-                ) : turmasCompartilhadas.length === 0 ? (
-                    <Text>Você ainda não tem turmas disponíveis para cadastro.</Text>
-                ) : (
-                    turmasCompartilhadas.map((turma) => (
-                        <Button
-                            key={turma.id}
-                            title={turma.id === turmaCompartilhadaId ? `Selecionada: ${turma.nome}` : turma.nome}
-                            disabled={salvando}
-                            onPress={() => {
-                                setTurmaCompartilhadaId(turma.id);
-                                setMensagemCadastroCompartilhado('');
-                            }}
-                        />
-                    ))
-                )}
-
-                <Button
-                    title="Cadastrar na turma selecionada"
-                    disabled={turmaCompartilhadaId === null || salvando}
-                    onPress={cadastrarNaTurmaCompartilhada}
-                />
-
-                {mensagemCadastroCompartilhado ? (
-                    <Text accessibilityLiveRegion="polite">{mensagemCadastroCompartilhado}</Text>
-                ) : null}
-
-                <Text style={{ color: '#fff', fontWeight: 'bold' }}>
-                    Cadastrar localmente
-                </Text>
-            </TouchableOpacity>
-
+            ) : null}
         </View>
     );
 }
