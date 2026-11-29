@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { Ionicons } from '@expo/vector-icons';
 import { useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -96,45 +97,52 @@ export default function LoginScreen() {
             contentContainerStyle={styles.conteudo}
             keyboardShouldPersistTaps="handled"
         >
-            <View style={styles.cartao}>
-                <Text style={styles.titulo} accessibilityRole="header">
-                    Catequese
-                </Text>
-                <Text style={styles.subtitulo}>
-                    Entre para acessar suas turmas e chamadas.
-                </Text>
+            <View style={styles.painel}>
+                <View style={styles.marca}>
+                    <View style={styles.emblema} accessible={false}>
+                        <Ionicons name="book-outline" color="#fff" size={38} accessible={false} />
+                    </View>
+                    <Text style={styles.titulo} accessibilityRole="header">Catequese</Text>
+                    <Text style={styles.subtitulo}>Acesso do catequista</Text>
+                </View>
 
                 <View style={styles.campo}>
                     <Text style={styles.rotulo}>E-mail</Text>
-                    <TextInput
-                        accessibilityLabel="E-mail"
-                        placeholder="Seu e-mail"
-                        placeholderTextColor="#61748a"
-                        value={email}
-                        onChangeText={setEmail}
-                        keyboardType="email-address"
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        autoComplete="email"
-                        editable={!processando}
-                        style={styles.input}
-                    />
+                    <View style={styles.caixaInput}>
+                        <Ionicons name="mail-outline" color="#146283" size={21} accessible={false} />
+                        <TextInput
+                            accessibilityLabel="E-mail"
+                            placeholder="Seu e-mail"
+                            placeholderTextColor="#61748a"
+                            value={email}
+                            onChangeText={setEmail}
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            autoComplete="email"
+                            editable={!processando}
+                            style={styles.input}
+                        />
+                    </View>
                 </View>
 
                 <View style={styles.campo}>
                     <Text style={styles.rotulo}>Senha</Text>
-                    <TextInput
-                        accessibilityLabel="Senha"
-                        placeholder="Sua senha"
-                        placeholderTextColor="#61748a"
-                        value={senha}
-                        onChangeText={setSenha}
-                        secureTextEntry
-                        autoCapitalize="none"
-                        autoComplete="current-password"
-                        editable={!processando}
-                        style={styles.input}
-                    />
+                    <View style={styles.caixaInput}>
+                        <Ionicons name="lock-closed-outline" color="#146283" size={21} accessible={false} />
+                        <TextInput
+                            accessibilityLabel="Senha"
+                            placeholder="Sua senha"
+                            placeholderTextColor="#61748a"
+                            value={senha}
+                            onChangeText={setSenha}
+                            secureTextEntry
+                            autoCapitalize="none"
+                            autoComplete="current-password"
+                            editable={!processando}
+                            style={styles.input}
+                        />
+                    </View>
                 </View>
 
                 {mensagem ? (
@@ -145,7 +153,7 @@ export default function LoginScreen() {
 
                 <Pressable
                     accessibilityRole="button"
-                    disabled={!!processando}
+                    disabled={processando}
                     onPress={() => void entrar()}
                     style={({ pressed }) => [
                         styles.botao,
@@ -158,7 +166,7 @@ export default function LoginScreen() {
 
                 <Pressable
                     accessibilityRole="button"
-                    disabled={!!processando}
+                    disabled={processando}
                     onPress={() => void solicitarAcesso()}
                     style={({ pressed }) => [
                         styles.botao,
@@ -185,25 +193,34 @@ const styles = StyleSheet.create({
         paddingHorizontal: 20,
         paddingVertical: 32,
     },
-    cartao: {
+    painel: {
         width: '100%',
-        maxWidth: 440,
-        padding: 24,
-        gap: 14,
-        borderWidth: 1,
-        borderColor: '#dbe5f2',
-        borderRadius: 18,
-        backgroundColor: '#fff',
+        maxWidth: 400,
+        gap: 16,
+    },
+    marca: {
+        alignItems: 'center',
+        gap: 8,
+        marginBottom: 14,
+    },
+    emblema: {
+        width: 84,
+        height: 84,
+        borderRadius: 28,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#146283',
+        marginBottom: 6,
     },
     titulo: {
-        fontSize: 30,
+        fontSize: 36,
         fontWeight: '700',
+        textAlign: 'center',
         color: '#172f4e',
     },
     subtitulo: {
-        marginBottom: 6,
-        fontSize: 15,
-        lineHeight: 22,
+        fontSize: 16,
+        textAlign: 'center',
         color: '#455b75',
     },
     campo: {
@@ -214,14 +231,22 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         color: '#172f4e',
     },
-    input: {
-        minHeight: 48,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
+    caixaInput: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        paddingHorizontal: 15,
         borderWidth: 1,
         borderColor: '#9eb0c7',
-        borderRadius: 10,
-        backgroundColor: '#f7faff',
+        borderRadius: 18,
+        backgroundColor: '#fff',
+    },
+    input: {
+        flex: 1,
+        minWidth: 0,
+        minHeight: 52,
+        paddingHorizontal: 4,
+        paddingVertical: 10,
         color: '#172f4e',
         fontSize: 16,
     },
@@ -234,19 +259,20 @@ const styles = StyleSheet.create({
         lineHeight: 20,
     },
     botao: {
-        minHeight: 48,
+        minHeight: 52,
         alignItems: 'center',
         justifyContent: 'center',
         paddingHorizontal: 16,
         paddingVertical: 10,
-        borderRadius: 10,
+        borderRadius: 18,
     },
     botaoPrincipal: {
-        backgroundColor: '#245cb8',
+        backgroundColor: '#146283',
     },
     botaoSecundario: {
+        backgroundColor: '#fff',
         borderWidth: 1,
-        borderColor: '#245cb8',
+        borderColor: '#9eb0c7',
     },
     botaoAtenuado: {
         opacity: 0.65,
@@ -257,7 +283,7 @@ const styles = StyleSheet.create({
         fontWeight: '700',
     },
     textoSecundario: {
-        color: '#245cb8',
+        color: '#146283',
         fontSize: 16,
         fontWeight: '700',
     },
