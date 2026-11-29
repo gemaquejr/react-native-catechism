@@ -48,10 +48,10 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Chamada do Dia',
-          tabBarLabel: 'Chamada',
+          title: 'Início',
+          tabBarLabel: 'Início',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="list" color={color} size={size} />
+            <Ionicons name="home-outline" color={color} size={size} />
           ),
         }}
       />

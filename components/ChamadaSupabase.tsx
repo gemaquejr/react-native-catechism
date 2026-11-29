@@ -25,7 +25,9 @@ function formatarHorario(minutos: number) {
     return `${hora}:${minuto}`;
 }
 
-export function ChamadaSupabase() {
+export function ChamadaSupabase({ usuario }: { usuario: string }) {
+    const [escolhendoTurma, setEscolhendoTurma] = useState(false);
+    const [mostrandoChamada, setMostrandoChamada] = useState(false);
     const [turmas, setTurmas] = useState<Turma[] | null>(null);
     const [turmaId, setTurmaId] = useState<string | null>(null);
     const [dados, setDados] = useState<DadosDaTurma | null>(null);
@@ -223,56 +225,145 @@ export function ChamadaSupabase() {
         }
     }
 
+    const turmaSelecionada = turmas?.find((turma) => turma.id === turmaId);
+    const agora = new Date();
+    const mes = String(agora.getMonth() + 1).padStart(2, '0');
+    const dia = String(agora.getDate()).padStart(2, '0');
+    const hoje = `${agora.getFullYear()}-${mes}-${dia}`;
+    const encontrosDeHoje = dadosDaTurma?.encontros.filter((encontro) => encontro.data === hoje) ?? [];
+    const proximoEncontro = dadosDaTurma?.encontros.find((encontro) => encontro.data > hoje);
+
+    function abrirChamada(id: string | null) {
+        setEncontroId(id);
+        setMensagemPresenca('');
+        setMostrandoChamada(true);
+    }
+
     return (
         <View style={styles.paineis}>
-            <View style={styles.cartao}>
-                <Text accessibilityRole="header" style={styles.titulo}>Turma</Text>
-
-                {erroTurmas ? (
-                    <Text style={styles.erro}>{erroTurmas}</Text>
-                ) : turmas === null ? (
-                    <Text style={styles.auxiliar}>Carregando turmas…</Text>
-                ) : turmas.length === 0 ? (
-                    <Text style={styles.auxiliar}>Nenhuma turma disponível.</Text>
-                ) : (
-                    <View style={styles.opcoes}>
-                        {turmas.map((turma) => {
-                            const selecionada = turma.id === turmaId;
-
-                            return (
-                                <Pressable
-                                    key={turma.id}
-                                    accessibilityRole="button"
-                                    accessibilityState={{ selected: selecionada, disabled: salvandoPresenca }}
-                                    disabled={salvandoPresenca}
-                                    onPress={() => {
-                                        if (selecionada) return;
-                                        setErroDados('');
-                                        setTurmaId(turma.id);
-                                        setEncontroId(null);
-                                        setMensagemPresenca('');
-                                    }}
-                                    style={({ pressed }) => [
-                                        styles.opcao,
-                                        selecionada && styles.selecionada,
-                                        pressed && styles.pressionado,
-                                    ]}
-                                >
-                                    <Text style={styles.rotulo}>{turma.nome}</Text>
-                                </Pressable>
-                            );
-                        })}
-                    </View>
-                )}
-
-                {turmaId && erroDados ? <Text style={styles.erro}>{erroDados}</Text> : null}
-                {turmaId && !erroDados && !dadosDaTurma ? (
-                    <Text style={styles.auxiliar}>Carregando chamada…</Text>
+            <View style={styles.capa}>
+                {usuario ? <Text style={styles.textoCapa}>{usuario}</Text> : null}
+                <Text accessibilityRole="header" style={styles.tituloCapa}>
+                    {turmaSelecionada?.nome ?? 'Minhas turmas'}
+                </Text>
+                {turmaSelecionada ? (
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: escolhendoTurma }}
+                        disabled={salvandoPresenca}
+                        onPress={() => setEscolhendoTurma((atual) => !atual)}
+                        style={styles.acaoCapa}
+                    >
+                        <Text style={styles.textoCapa}>{escolhendoTurma ? 'Fechar seleção' : 'Trocar turma'}</Text>
+                    </Pressable>
                 ) : null}
             </View>
 
-            {dadosDaTurma ? (
+            {(!turmaSelecionada || escolhendoTurma) ? (
+                <View style={styles.cartao}>
+                    <Text accessibilityRole="header" style={styles.titulo}>Turma</Text>
+
+                    {erroTurmas ? (
+                        <Text style={styles.erro}>{erroTurmas}</Text>
+                    ) : turmas === null ? (
+                        <Text style={styles.auxiliar}>Carregando turmas…</Text>
+                    ) : turmas.length === 0 ? (
+                        <Text style={styles.auxiliar}>Nenhuma turma disponível.</Text>
+                    ) : (
+                        <View style={styles.opcoes}>
+                            {turmas.map((turma) => {
+                                const selecionada = turma.id === turmaId;
+
+                                return (
+                                    <Pressable
+                                        key={turma.id}
+                                        accessibilityRole="button"
+                                        accessibilityState={{ selected: selecionada, disabled: salvandoPresenca }}
+                                        disabled={salvandoPresenca}
+                                        onPress={() => {
+                                            setEscolhendoTurma(false);
+                                            if (selecionada) return;
+                                            setMostrandoChamada(false);
+                                            setErroDados('');
+                                            setTurmaId(turma.id);
+                                            setEncontroId(null);
+                                            setMensagemPresenca('');
+                                        }}
+                                        style={({ pressed }) => [
+                                            styles.opcao,
+                                            selecionada && styles.selecionada,
+                                            pressed && styles.pressionado,
+                                        ]}
+                                    >
+                                        <Text style={styles.rotulo}>{turma.nome}</Text>
+                                    </Pressable>
+                                );
+                            })}
+                        </View>
+                    )}
+
+                </View>
+            ) : null}
+
+            {turmaId && erroDados ? <Text style={styles.erro}>{erroDados}</Text> : null}
+            {turmaId && !erroDados && !dadosDaTurma ? (
+                <Text style={styles.auxiliar}>Carregando dados da turma…</Text>
+            ) : null}
+
+            {dadosDaTurma && !mostrandoChamada ? (
                 <>
+                    <View style={styles.cartao}>
+                        <Text accessibilityRole="header" style={styles.titulo}>Resumo da turma</Text>
+                        <View style={styles.opcoes}>
+                            <Text style={styles.contador}>{dadosDaTurma.alunos.length} alunos matriculados</Text>
+                            <Text style={styles.contador}>{dadosDaTurma.encontros.length} encontros cadastrados</Text>
+                        </View>
+                    </View>
+                    <View style={styles.cartao}>
+                        <Text accessibilityRole="header" style={styles.titulo}>Encontros de hoje</Text>
+                        {encontrosDeHoje.length ? encontrosDeHoje.map((encontro) => (
+                            <Pressable
+                                key={encontro.id}
+                                accessibilityRole="button"
+                                onPress={() => abrirChamada(encontro.id)}
+                                style={styles.opcao}
+                            >
+                                <Text style={styles.rotulo}>
+                                    Fazer chamada · {formatarHorario(encontro.inicio_em_minutos)}–{formatarHorario(encontro.fim_em_minutos)}
+                                </Text>
+                            </Pressable>
+                        )) : <Text style={styles.auxiliar}>Nenhum encontro marcado para hoje.</Text>}
+                        {proximoEncontro ? (
+                            <Text style={styles.auxiliar}>
+                                Próximo encontro: {proximoEncontro.data.split('-').reverse().join('/')} às {formatarHorario(proximoEncontro.inicio_em_minutos)}
+                            </Text>
+                        ) : null}
+                        {dadosDaTurma.encontros.length ? (
+                            <Pressable
+                                accessibilityRole="button"
+                                onPress={() => abrirChamada(null)}
+                                style={styles.atualizar}
+                            >
+                                <Text style={styles.link}>Ver todos os encontros</Text>
+                            </Pressable>
+                        ) : null}
+                    </View>
+                </>
+            ) : null}
+
+            {dadosDaTurma && mostrandoChamada ? (
+                <>
+                    <Pressable
+                        accessibilityRole="button"
+                        disabled={salvandoPresenca}
+                        onPress={() => {
+                            setMostrandoChamada(false);
+                            setEncontroId(null);
+                        }}
+                        style={styles.atualizar}
+                    >
+                        <Text style={styles.link}>Voltar ao início da turma</Text>
+                    </Pressable>
                     <View style={styles.cartao}>
                         <Text accessibilityRole="header" style={styles.titulo}>Encontros</Text>
 
@@ -398,6 +489,10 @@ export function ChamadaSupabase() {
 
 const styles = StyleSheet.create({
     paineis: { gap: 14 },
+    capa: { backgroundColor: '#146283', borderRadius: 20, padding: 20, gap: 8 },
+    tituloCapa: { color: '#fff', fontSize: 28, fontWeight: '700' },
+    textoCapa: { color: '#fff', fontSize: 15, fontWeight: '600' },
+    acaoCapa: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 48 },
     cartao: {
         backgroundColor: '#fff',
         borderWidth: 1,

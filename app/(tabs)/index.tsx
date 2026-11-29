@@ -43,12 +43,6 @@ export default function HomeScreen() {
     <ScrollView style={styles.tela} contentContainerStyle={styles.conteudo}>
       <View style={styles.painel}>
         <View style={styles.cabecalho}>
-          <View style={styles.identificacao}>
-            {usuario ? (
-              <Text style={styles.usuario}>{usuario}</Text>
-            ) : null}
-          </View>
-
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Ir para Cadastro"
@@ -63,7 +57,7 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        <ChamadaSupabase />
+        <ChamadaSupabase usuario={usuario} />
       </View>
     </ScrollView>
   );
@@ -84,25 +78,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     gap: 16,
   },
-  cabecalho: {
-    backgroundColor: '#142f51',
-    borderRadius: 20,
-    padding: 20,
-    gap: 16,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  identificacao: {
-    flexGrow: 1,
-    flexShrink: 1,
-    minWidth: 160,
-  },
-  usuario: {
-    color: '#d5e3f7',
-    fontSize: 14,
-  },
+  cabecalho: { alignItems: 'flex-end' },
   cadastro: {
     minHeight: 48,
     paddingHorizontal: 14,
