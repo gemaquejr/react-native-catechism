@@ -1,7 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { useRef, useState } from 'react';
-import type { ViewStyle } from 'react-native';
-import { Platform, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 export default function LoginScreen() {
     const [email, setEmail] = useState('');
@@ -92,64 +91,174 @@ export default function LoginScreen() {
     }
 
     return (
-        <View style={{ flex: 1, justifyContent: 'center', padding: 20, backgroundColor: '#fff' }}>
-            <Text style={{ fontSize: 24, marginBottom: 20, fontWeight: 'bold' }}>
-                Acesso
-            </Text>
-
-            <TextInput
-                placeholder="Email"
-                value={email}
-                onChangeText={setEmail}
-                style={input}
-            />
-
-            <TextInput
-                placeholder="Senha"
-                value={senha}
-                onChangeText={setSenha}
-                secureTextEntry
-                style={input}
-            />
-
-            {mensagem ? (
-                <Text accessibilityLiveRegion="polite" style={{ marginBottom: 12 }}>
-                    {mensagem}
+        <ScrollView
+            style={styles.tela}
+            contentContainerStyle={styles.conteudo}
+            keyboardShouldPersistTaps="handled"
+        >
+            <View style={styles.cartao}>
+                <Text style={styles.titulo} accessibilityRole="header">
+                    Catequese
                 </Text>
-            ) : null}
-
-            <TouchableOpacity
-                disabled={processando}
-                onPress={() => { entrar() }}
-                style={botao}
-            >
-                <Text style={{ color: '#fff', fontWeight: 'bold' }}>Entrar</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-                disabled={processando}
-                onPress={solicitarAcesso}
-                style={[botao, { marginTop: 8 }]}
-            >
-                <Text style={{ color: '#fff', fontWeight: 'bold' }}>
-                    Solicitar acesso
+                <Text style={styles.subtitulo}>
+                    Entre para acessar suas turmas e chamadas.
                 </Text>
-            </TouchableOpacity>
-        </View>
+
+                <View style={styles.campo}>
+                    <Text style={styles.rotulo}>E-mail</Text>
+                    <TextInput
+                        accessibilityLabel="E-mail"
+                        placeholder="Seu e-mail"
+                        placeholderTextColor="#61748a"
+                        value={email}
+                        onChangeText={setEmail}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        autoComplete="email"
+                        editable={!processando}
+                        style={styles.input}
+                    />
+                </View>
+
+                <View style={styles.campo}>
+                    <Text style={styles.rotulo}>Senha</Text>
+                    <TextInput
+                        accessibilityLabel="Senha"
+                        placeholder="Sua senha"
+                        placeholderTextColor="#61748a"
+                        value={senha}
+                        onChangeText={setSenha}
+                        secureTextEntry
+                        autoCapitalize="none"
+                        autoComplete="current-password"
+                        editable={!processando}
+                        style={styles.input}
+                    />
+                </View>
+
+                {mensagem ? (
+                    <Text accessibilityLiveRegion="polite" style={styles.mensagem}>
+                        {mensagem}
+                    </Text>
+                ) : null}
+
+                <Pressable
+                    accessibilityRole="button"
+                    disabled={!!processando}
+                    onPress={() => void entrar()}
+                    style={({ pressed }) => [
+                        styles.botao,
+                        styles.botaoPrincipal,
+                        (pressed || processando) && styles.botaoAtenuado,
+                    ]}
+                >
+                    <Text style={styles.textoPrincipal}>Entrar</Text>
+                </Pressable>
+
+                <Pressable
+                    accessibilityRole="button"
+                    disabled={!!processando}
+                    onPress={() => void solicitarAcesso()}
+                    style={({ pressed }) => [
+                        styles.botao,
+                        styles.botaoSecundario,
+                        (pressed || processando) && styles.botaoAtenuado,
+                    ]}
+                >
+                    <Text style={styles.textoSecundario}>Solicitar acesso</Text>
+                </Pressable>
+            </View>
+        </ScrollView>
     );
 }
 
-const input = {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 10
-};
-
-const botao: ViewStyle = {
-    backgroundColor: '#007bff',
-    padding: 12,
-    borderRadius: 8,
-    alignItems: 'center'
-};
+const styles = StyleSheet.create({
+    tela: {
+        flex: 1,
+        backgroundColor: '#edf3fa',
+    },
+    conteudo: {
+        flexGrow: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingHorizontal: 20,
+        paddingVertical: 32,
+    },
+    cartao: {
+        width: '100%',
+        maxWidth: 440,
+        padding: 24,
+        gap: 14,
+        borderWidth: 1,
+        borderColor: '#dbe5f2',
+        borderRadius: 18,
+        backgroundColor: '#fff',
+    },
+    titulo: {
+        fontSize: 30,
+        fontWeight: '700',
+        color: '#172f4e',
+    },
+    subtitulo: {
+        marginBottom: 6,
+        fontSize: 15,
+        lineHeight: 22,
+        color: '#455b75',
+    },
+    campo: {
+        gap: 6,
+    },
+    rotulo: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#172f4e',
+    },
+    input: {
+        minHeight: 48,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderWidth: 1,
+        borderColor: '#9eb0c7',
+        borderRadius: 10,
+        backgroundColor: '#f7faff',
+        color: '#172f4e',
+        fontSize: 16,
+    },
+    mensagem: {
+        padding: 12,
+        borderRadius: 10,
+        backgroundColor: '#edf3fa',
+        color: '#172f4e',
+        fontSize: 14,
+        lineHeight: 20,
+    },
+    botao: {
+        minHeight: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+        borderRadius: 10,
+    },
+    botaoPrincipal: {
+        backgroundColor: '#245cb8',
+    },
+    botaoSecundario: {
+        borderWidth: 1,
+        borderColor: '#245cb8',
+    },
+    botaoAtenuado: {
+        opacity: 0.65,
+    },
+    textoPrincipal: {
+        color: '#fff',
+        fontSize: 16,
+        fontWeight: '700',
+    },
+    textoSecundario: {
+        color: '#245cb8',
+        fontSize: 16,
+        fontWeight: '700',
+    },
+});
