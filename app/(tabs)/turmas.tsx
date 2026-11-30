@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useContext, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 type Turma = { id: string; nome: string; dono_id: string | null };
 type Aluno = { id: string; nome: string };
@@ -75,6 +75,7 @@ export default function TurmasScreen() {
         if (dataValida) setMesCalendario(dataValida.data);
     }
 
+    const [seletorHorario, setSeletorHorario] = useState<'inicio' | 'fim' | null>(null);
     const [inicioEncontro, setInicioEncontro] = useState('');
     const [fimEncontro, setFimEncontro] = useState('');
     const [mensagemMatricula, setMensagemMatricula] = useState('');
@@ -328,6 +329,7 @@ export default function TurmasScreen() {
             setMensagemEncontro(`Encontro registrado em ${turmaSelecionada.nome}.`);
             setDataEncontro('');
             setCalendarioAberto(false);
+            setSeletorHorario(null);
             setInicioEncontro('');
             setFimEncontro('');
         } catch {
@@ -349,6 +351,7 @@ export default function TurmasScreen() {
         setMensagemAcesso('');
         setDataEncontro('');
         setCalendarioAberto(false);
+        setSeletorHorario(null);
         setInicioEncontro('');
         setFimEncontro('');
         setMensagemEncontro('');
@@ -478,15 +481,6 @@ export default function TurmasScreen() {
 
                     <View style={styles.cartao}>
                         <Text accessibilityRole="header" style={styles.titulo}>Novo encontro em {turmaSelecionada.nome}</Text>
-                        <TextInput
-                            accessibilityLabel="Data do encontro"
-                            placeholder="Data (DD/MM/AAAA)"
-                            keyboardType="number-pad"
-                            value={dataEncontro}
-                            onChangeText={atualizarDataEncontro}
-                            editable={!ocupado}
-                            style={styles.campo}
-                        />
                         <Pressable
                             accessibilityRole="button"
                             accessibilityState={{ expanded: calendarioAberto, disabled: ocupado }}
@@ -496,12 +490,22 @@ export default function TurmasScreen() {
                                 if (!calendarioAberto) {
                                     setMesCalendario(lerDataBrasileira(dataEncontro)?.data ?? new Date());
                                 }
+                                setSeletorHorario(null);
                                 setCalendarioAberto(!calendarioAberto);
                             }}
                         >
                             <Text style={styles.textoBotao}>{calendarioAberto ? 'Fechar calendário' : 'Escolher no calendário'}</Text>
                             <Ionicons name="calendar-outline" size={20} color="#146283" accessible={false} />
                         </Pressable>
+                        <TextInput
+                            accessibilityLabel="Data do encontro"
+                            placeholder="Data (DD/MM/AAAA)"
+                            keyboardType="number-pad"
+                            value={dataEncontro}
+                            onChangeText={atualizarDataEncontro}
+                            editable={!ocupado}
+                            style={styles.campo}
+                        />
                         {calendarioAberto ? (
                             <View style={styles.calendario}>
                                 <View style={styles.mesCalendario}>
@@ -545,21 +549,27 @@ export default function TurmasScreen() {
                                 </View>
                             </View>
                         ) : null}
-                        <TextInput
-                            accessibilityLabel="Horário de início"
-                            placeholder="Início (HH:mm)"
-                            value={inicioEncontro}
-                            onChangeText={setInicioEncontro}
-                            editable={!ocupado}
-                            style={styles.campo}
+                        <CampoHorario
+                            rotulo="Horário de início"
+                            valor={inicioEncontro}
+                            ocupado={ocupado}
+                            aberto={seletorHorario === 'inicio'}
+                            onChange={setInicioEncontro}
+                            alternar={() => {
+                                setCalendarioAberto(false);
+                                setSeletorHorario(seletorHorario === 'inicio' ? null : 'inicio');
+                            }}
                         />
-                        <TextInput
-                            accessibilityLabel="Horário de fim"
-                            placeholder="Fim (HH:mm)"
-                            value={fimEncontro}
-                            onChangeText={setFimEncontro}
-                            editable={!ocupado}
-                            style={styles.campo}
+                        <CampoHorario
+                            rotulo="Horário de fim"
+                            valor={fimEncontro}
+                            ocupado={ocupado}
+                            aberto={seletorHorario === 'fim'}
+                            onChange={setFimEncontro}
+                            alternar={() => {
+                                setCalendarioAberto(false);
+                                setSeletorHorario(seletorHorario === 'fim' ? null : 'fim');
+                            }}
                         />
                         <BotaoTurma variante="principal" title={acao === 'encontro' ? 'Salvando…' : 'Salvar encontro'} disabled={ocupado} onPress={salvarEncontro} />
                         {mensagemEncontro ? <Text accessibilityLiveRegion="polite">{mensagemEncontro}</Text> : null}
@@ -567,6 +577,175 @@ export default function TurmasScreen() {
                 </>
             ) : null}
         </ScrollView>
+    );
+}
+
+type CampoHorarioProps = {
+    rotulo: string;
+    valor: string;
+    ocupado: boolean;
+    aberto: boolean;
+    onChange: (valor: string) => void;
+    alternar: () => void;
+};
+
+function CampoHorario({ rotulo, valor, ocupado, aberto, onChange, alternar }: CampoHorarioProps) {
+    return (
+        <View style={styles.campoHorario}>
+            <Text style={styles.textoBotao}>{rotulo}</Text>
+            <View style={styles.linhaHorario}>
+                <TextInput
+                    accessibilityLabel={rotulo}
+                    placeholder="HH:mm"
+                    keyboardType="number-pad"
+                    value={valor}
+                    onChangeText={(texto) => {
+                        const digitos = texto.replace(/\D/g, '').slice(0, 4);
+                        onChange([digitos.slice(0, 2), digitos.slice(2)].filter(Boolean).join(':'));
+                    }}
+                    editable={!ocupado}
+                    style={[styles.campo, styles.inputHorario]}
+                />
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={aberto ? `Fechar seletor de ${rotulo.toLowerCase()}` : `Escolher ${rotulo.toLowerCase()}`}
+                    accessibilityState={{ expanded: aberto, disabled: ocupado }}
+                    disabled={ocupado}
+                    onPress={alternar}
+                    style={styles.botaoHorario}
+                >
+                    <Ionicons name="time-outline" color="#146283" size={23} accessible={false} />
+                </Pressable>
+            </View>
+            {aberto ? (
+                <SeletorHorario
+                    rotulo={rotulo}
+                    fechar={alternar}
+                    valor={valor}
+                    ocupado={ocupado}
+                    onSelecionar={(novo) => {
+                        onChange(novo);
+                        alternar();
+                    }}
+                />
+            ) : null}
+        </View>
+    );
+}
+
+const alturaItemHorario = 48;
+
+function RoldanaHorario({ rotulo, valor, total, onChange }: {
+    rotulo: string;
+    valor: number;
+    total: number;
+    onChange: (valor: number) => void;
+}) {
+    const rolagem = useRef<ScrollView>(null);
+    const posicaoInicial = useRef(valor * alturaItemHorario);
+    const iniciou = useRef(false);
+
+    function selecionar(numero: number) {
+        const indice = Math.max(0, Math.min(total - 1, numero));
+        onChange(indice);
+        rolagem.current?.scrollTo({ y: indice * alturaItemHorario, animated: false });
+    }
+
+    return (
+        <View style={styles.colunaHorario}>
+            <Text style={styles.rotuloRoldana}>{rotulo}</Text>
+            <View
+                accessible
+                accessibilityRole="adjustable"
+                accessibilityLabel={rotulo}
+                accessibilityValue={{ min: 0, max: total - 1, now: valor }}
+                accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+                onAccessibilityAction={({ nativeEvent }) => {
+                    selecionar(valor + (nativeEvent.actionName === 'increment' ? 1 : -1));
+                }}
+                style={styles.areaRoldana}
+            >
+                <View pointerEvents="none" style={styles.faixaRoldana} />
+                <ScrollView
+                    ref={rolagem}
+                    style={styles.rolagemRoldana}
+                    contentContainerStyle={styles.conteudoRoldana}
+                    contentOffset={{ x: 0, y: posicaoInicial.current }}
+                    onLayout={() => {
+                        if (iniciou.current) return;
+                        iniciou.current = true;
+                        if (Platform.OS === 'web') selecionar(posicaoInicial.current / alturaItemHorario);
+                    }}
+                    onScroll={({ nativeEvent }) => {
+                        const indice = Math.round(nativeEvent.contentOffset.y / alturaItemHorario);
+                        onChange(Math.max(0, Math.min(total - 1, indice)));
+                    }}
+                    snapToInterval={alturaItemHorario}
+                    decelerationRate="fast"
+                    bounces={false}
+                    overScrollMode="never"
+                    showsVerticalScrollIndicator={false}
+                    scrollEventThrottle={16}
+                    keyboardShouldPersistTaps="handled"
+                >
+                    {Array.from({ length: total }, (_, numero) => (
+                        <Pressable
+                            key={numero}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: numero === valor }}
+                            accessibilityLabel={`${numero} ${rotulo.toLowerCase()}`}
+                            onPress={() => selecionar(numero)}
+                            style={styles.itemRoldana}
+                        >
+                            <Text maxFontSizeMultiplier={1.6} style={[
+                                styles.numeroRoldana,
+                                numero === valor && styles.numeroRoldanaSelecionado,
+                            ]}>
+                                {String(numero).padStart(2, '0')}
+                            </Text>
+                        </Pressable>
+                    ))}
+                </ScrollView>
+            </View>
+        </View>
+    );
+}
+
+function SeletorHorario({ rotulo, valor, ocupado, fechar, onSelecionar }: {
+    rotulo: string;
+    valor: string;
+    ocupado: boolean;
+    fechar: () => void;
+    onSelecionar: (valor: string) => void;
+}) {
+    const atual = horarioEmMinutos(valor) ?? 0;
+    const [hora, setHora] = useState(() => Math.floor(atual / 60));
+    const [minuto, setMinuto] = useState(() => atual % 60);
+
+    return (
+        <Modal transparent animationType="fade" onRequestClose={fechar}>
+            <View style={styles.fundoModalHorario}>
+                <View style={styles.modalHorario} accessibilityViewIsModal>
+                    <Text accessibilityRole="header" style={styles.titulo}>{rotulo}</Text>
+                    <View style={styles.controlesRelogio}>
+                        <RoldanaHorario rotulo="Horas" valor={hora} total={24} onChange={setHora} />
+                        <Text style={styles.separadorRoldana}>:</Text>
+                        <RoldanaHorario rotulo="Minutos" valor={minuto} total={60} onChange={setMinuto} />
+                    </View>
+                    <View style={styles.controlesRelogio}>
+                        <BotaoTurma title="Cancelar" disabled={ocupado} onPress={fechar} />
+                        <BotaoTurma
+                            title="Confirmar"
+                            variante="principal"
+                            disabled={ocupado}
+                            onPress={() => onSelecionar(
+                                `${String(hora).padStart(2, '0')}:${String(minuto).padStart(2, '0')}`,
+                            )}
+                        />
+                    </View>
+                </View>
+            </View>
+        </Modal>
     );
 }
 
@@ -647,6 +826,23 @@ const styles = StyleSheet.create({
     textoPrincipal: { color: '#fff' },
     textoRetirar: { color: '#a02231' },
     linhaAluno: { color: '#172f4e', paddingVertical: 8 },
+    campoHorario: { gap: 6 },
+    linhaHorario: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    inputHorario: { flex: 1, minWidth: 100 },
+    botaoHorario: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: '#eef5fb', borderRadius: 12 },
+    fundoModalHorario: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16, backgroundColor: '#172f4e99' },
+    modalHorario: { width: '100%', maxWidth: 360, padding: 16, gap: 16, borderRadius: 20, backgroundColor: '#fff', alignItems: 'center' },
+    controlesRelogio: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8 },
+    colunaHorario: { width: 88, alignItems: 'stretch' },
+    rotuloRoldana: { color: '#486078', fontWeight: '600', textAlign: 'center', lineHeight: 24 },
+    areaRoldana: { height: alturaItemHorario * 3 },
+    faixaRoldana: { position: 'absolute', top: alturaItemHorario, height: alturaItemHorario, width: '100%', borderRadius: 12, backgroundColor: '#d9edfa' },
+    rolagemRoldana: { flex: 1 },
+    conteudoRoldana: { paddingVertical: alturaItemHorario },
+    itemRoldana: { height: alturaItemHorario, alignItems: 'center', justifyContent: 'center' },
+    numeroRoldana: { fontSize: 22, fontVariant: ['tabular-nums'], color: '#486078' },
+    numeroRoldanaSelecionado: { fontSize: 27, fontWeight: '700', color: '#172f4e' },
+    separadorRoldana: { marginTop: 24, fontSize: 27, fontWeight: '700', color: '#172f4e' },
     calendario: { borderWidth: 1, borderColor: '#dbe5f2', borderRadius: 12, overflow: 'hidden' },
     mesCalendario: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#f7faff' },
     setaCalendario: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
