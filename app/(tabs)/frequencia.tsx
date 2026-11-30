@@ -1,11 +1,12 @@
 import { supabase } from '@/lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 type Turma = { id: string; nome: string };
-type RegistroAluno = { id: string; nome: string; presente: boolean };
+type Aluno = { id: string; nome: string };
+type RegistroAluno = Aluno & { presente: boolean };
 type TotalEncontro = {
     presentes: number;
     matriculados: number | null;
@@ -257,11 +258,7 @@ export default function FrequenciaScreen() {
                                                                     : ' · Sem alunos matriculados'}
                                                             </Text>
                                                         )}
-                                                        {total.alunos?.map((aluno) => (
-                                                            <Text key={aluno.id} style={styles.texto}>
-                                                                {aluno.nome} · {aluno.presente ? 'Presente' : 'Faltou'}
-                                                            </Text>
-                                                        ))}
+                                                        {total.alunos ? <ListaChamada alunos={total.alunos} /> : null}
                                                         {total.matriculados !== null && total.alunos === null ? (
                                                             <Text style={styles.texto}>
                                                                 Esta chamada foi finalizada antes do registro dos nomes.
@@ -280,6 +277,7 @@ export default function FrequenciaScreen() {
                                 </>
                             )}
                         </View>
+                        {turmaId ? <SelecaoHistorico key={turmaId + '/' + ano} turmaId={turmaId} ano={ano} /> : null}
                     </>
                 ) : null}
             </View>
@@ -287,7 +285,174 @@ export default function FrequenciaScreen() {
     );
 }
 
+function ListaChamada({ alunos }: { alunos: RegistroAluno[] }) {
+    return (
+        <>
+            {[true, false].map((presente) => {
+                const lista = alunos.filter((aluno) => aluno.presente === presente);
+                return (
+                    <View key={String(presente)} style={styles.grupoChamada}>
+                        <Text accessibilityRole="header" style={styles.tituloCurto}>
+                            {presente ? 'Presentes' : 'Faltaram'} ({lista.length})
+                        </Text>
+                        {lista.length === 0 ? <Text style={styles.texto}>Nenhum aluno.</Text> : (
+                            lista.map((aluno) => <Text key={aluno.id} style={styles.texto}>{aluno.nome}</Text>)
+                        )}
+                    </View>
+                );
+            })}
+        </>
+    );
+}
+
+function SelecaoHistorico({ turmaId, ano }: { turmaId: string; ano: number }) {
+    const [aberto, setAberto] = useState(false);
+    const [alunos, setAlunos] = useState<Aluno[] | null>(null);
+    const [erro, setErro] = useState(false);
+    const [selecionado, setSelecionado] = useState<Aluno | null>(null);
+
+    useFocusEffect(useCallback(() => {
+        if (!aberto) return;
+        let ativo = true;
+        setAlunos(null);
+        setErro(false);
+
+        async function carregar() {
+            const { data, error } = await supabase.rpc('listar_alunos_frequencia', {
+                p_turma_id: turmaId,
+                p_inicio: dataIso(new Date(ano, 0, 1)),
+                p_fim_exclusivo: dataIso(new Date(ano + 1, 0, 1)),
+            });
+
+            if (error) throw error;
+            if (ativo) setAlunos(data ?? []);
+        }
+
+        void carregar().catch(() => {
+            if (ativo) setErro(true);
+        });
+
+        return () => { ativo = false; };
+    }, [aberto, ano, turmaId]));
+
+    return (
+        <View style={styles.cartao}>
+            <Text accessibilityRole="header" style={styles.titulo}>Histórico anual · {ano}</Text>
+            <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: aberto }}
+                onPress={() => setAberto((atual) => !atual)}
+                style={styles.linhaHistorico}
+            >
+                <Text style={styles.tituloCurto}>{aberto ? 'Fechar lista de alunos' : 'Selecionar aluno'}</Text>
+                <Ionicons name={aberto ? 'chevron-up' : 'chevron-down'} size={18} color="#146283" accessible={false} />
+            </Pressable>
+            {aberto ? (
+                erro ? <Text style={styles.erro}>Não foi possível carregar os alunos.</Text>
+                    : alunos === null ? <Text style={styles.texto}>Carregando alunos…</Text>
+                        : alunos.length === 0 ? <Text style={styles.texto}>Nenhum registro nominal neste ano.</Text>
+                            : alunos.map((aluno) => (
+                                <Pressable key={aluno.id} accessibilityRole="button" onPress={() => setSelecionado(aluno)} style={styles.linhaHistorico}>
+                                    <Text style={[styles.tituloCurto, styles.nomeHistorico]}>{aluno.nome}</Text>
+                                    <Ionicons name="chevron-forward" size={18} color="#146283" accessible={false} />
+                                </Pressable>
+                            ))
+            ) : null}
+            {selecionado ? (
+                <HistoricoAluno aluno={selecionado} turmaId={turmaId} ano={ano} fechar={() => setSelecionado(null)} />
+            ) : null}
+        </View>
+    );
+}
+
+type RegistroHistorico = Omit<Encontro, 'id'> & { encontro_id: string; presente: boolean };
+
+function HistoricoAluno({ aluno, turmaId, ano, fechar }: {
+    aluno: Aluno;
+    turmaId: string;
+    ano: number;
+    fechar: () => void;
+}) {
+    const [registros, setRegistros] = useState<RegistroHistorico[] | null>(null);
+    const [erro, setErro] = useState(false);
+
+    useEffect(() => {
+        let ativo = true;
+
+        async function carregar() {
+            const { data, error } = await supabase.rpc('listar_frequencia_aluno', {
+                p_turma_id: turmaId,
+                p_aluno_id: aluno.id,
+                p_inicio: dataIso(new Date(ano, 0, 1)),
+                p_fim_exclusivo: dataIso(new Date(ano + 1, 0, 1)),
+            });
+
+            if (error) throw error;
+            if (ativo) setRegistros(data ?? []);
+        }
+
+        void carregar().catch(() => {
+            if (ativo) setErro(true);
+        });
+
+        return () => { ativo = false; };
+    }, [aluno.id, ano, turmaId]);
+
+    const presentes = registros?.filter((registro) => registro.presente).length ?? 0;
+
+    return (
+        <Modal transparent animationType="fade" onRequestClose={fechar}>
+            <View style={styles.fundoHistorico}>
+                <View style={styles.modalHistorico} accessibilityViewIsModal>
+                    <View style={styles.cabecalhoHistorico}>
+                        <View style={styles.tituloHistorico}>
+                            <Text accessibilityRole="header" style={styles.titulo}>{aluno.nome}</Text>
+                            <Text style={styles.texto}>Histórico de {ano}</Text>
+                        </View>
+                        <Pressable accessibilityRole="button" onPress={fechar} style={styles.turma}>
+                            <Text style={styles.tituloCurto}>Fechar</Text>
+                        </Pressable>
+                    </View>
+
+                    {erro ? (
+                        <Text style={styles.erro}>Não foi possível carregar o histórico.</Text>
+                    ) : registros === null ? (
+                        <Text style={styles.texto}>Carregando histórico…</Text>
+                    ) : registros.length === 0 ? (
+                        <Text style={styles.texto}>Nenhum registro nominal neste ano.</Text>
+                    ) : (
+                        <>
+                            <Text style={styles.tituloCurto}>
+                                {presentes} presenças · {registros.length - presentes} faltas · {Math.round(presentes / registros.length * 100)}%
+                            </Text>
+                            <ScrollView style={styles.listaHistorico} contentContainerStyle={styles.itensHistorico}>
+                                {registros.map((registro) => (
+                                    <View key={registro.encontro_id} style={styles.encontro}>
+                                        <Text style={styles.tituloCurto}>
+                                            {registro.data.split('-').reverse().join('/')} · {horario(registro.inicio_em_minutos)}–{horario(registro.fim_em_minutos)}
+                                        </Text>
+                                        <Text style={styles.texto}>{registro.presente ? 'Presente' : 'Faltou'}</Text>
+                                    </View>
+                                ))}
+                            </ScrollView>
+                        </>
+                    )}
+                </View>
+            </View>
+        </Modal>
+    );
+}
+
 const styles = StyleSheet.create({
+    grupoChamada: { gap: 4, paddingTop: 8 },
+    linhaHistorico: { minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderRadius: 8, backgroundColor: '#edf3fa' },
+    nomeHistorico: { flexShrink: 1 },
+    fundoHistorico: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 16, backgroundColor: '#172f4e99' },
+    modalHistorico: { width: '100%', maxWidth: 520, maxHeight: '90%', backgroundColor: '#fff', borderRadius: 18, padding: 16, gap: 12 },
+    cabecalhoHistorico: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    tituloHistorico: { flex: 1, gap: 4 },
+    listaHistorico: { flexGrow: 0, flexShrink: 1 },
+    itensHistorico: { gap: 8 },
     tela: { flex: 1, backgroundColor: '#edf3fa' },
     conteudo: { padding: 16 },
     painel: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: 14 },
