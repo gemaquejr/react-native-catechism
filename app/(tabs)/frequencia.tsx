@@ -13,7 +13,7 @@ type TotalEncontro = {
     alunos: RegistroAluno[] | null;
 };
 
-type Encontro = { id: string; data: string; inicio_em_minutos: number; fim_em_minutos: number };
+type Encontro = { id: string; data: string; inicio_em_minutos: number; fim_em_minutos: number; ultimo_do_ano: boolean };
 
 const diasDaSemana = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const formatoMes = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' });
@@ -90,7 +90,7 @@ export default function FrequenciaScreen() {
         async function carregarMes(id: string) {
             const { data, error } = await supabase
                 .from('encontros')
-                .select('id, data, inicio_em_minutos, fim_em_minutos')
+                .select('id, data, inicio_em_minutos, fim_em_minutos, ultimo_do_ano')
                 .eq('turma_id', id)
                 .gte('data', inicio)
                 .lt('data', limite)
@@ -245,6 +245,13 @@ export default function FrequenciaScreen() {
                                                 <Text style={styles.tituloCurto}>
                                                     {horario(encontro.inicio_em_minutos)}–{horario(encontro.fim_em_minutos)}
                                                 </Text>
+                                                {encontro.ultimo_do_ano ? (
+                                                    <Text style={styles.tituloCurto}>
+                                                        {total && total.matriculados !== null
+                                                            ? `Último encontro de ${ano} · Chamada finalizada`
+                                                            : `Último encontro de ${ano} · Programado`}
+                                                    </Text>
+                                                ) : null}
                                                 {total ? (
                                                     <>
                                                         <Text style={styles.texto}>Presenças registradas: {total.presentes}</Text>
@@ -365,7 +372,7 @@ function SelecaoHistorico({ turmaId, ano }: { turmaId: string; ano: number }) {
     );
 }
 
-type RegistroHistorico = Omit<Encontro, 'id'> & { encontro_id: string; presente: boolean };
+type RegistroHistorico = Omit<Encontro, 'id' | 'ultimo_do_ano'> & { encontro_id: string; presente: boolean };
 
 function HistoricoAluno({ aluno, turmaId, ano, fechar }: {
     aluno: Aluno;

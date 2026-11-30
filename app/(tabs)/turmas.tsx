@@ -60,6 +60,7 @@ export default function TurmasScreen() {
     const [erroAlunos, setErroAlunos] = useState('');
     const [alunoId, setAlunoId] = useState<string | null>(null);
     const [emailConvidado, setEmailConvidado] = useState('');
+    const [ultimoDoAno, setUltimoDoAno] = useState(false);
     const [dataEncontro, setDataEncontro] = useState('');
     const [calendarioAberto, setCalendarioAberto] = useState(false);
     const [mesCalendario, setMesCalendario] = useState(() => new Date());
@@ -312,9 +313,15 @@ export default function TurmasScreen() {
                 data: data.iso,
                 inicio_em_minutos: inicio,
                 fim_em_minutos: fim,
+                ultimo_do_ano: ultimoDoAno,
             });
 
             if (error) {
+                if (error.code === '23505' && error.message.includes('encontros_um_ultimo_por_turma_e_ano')) {
+                    setMensagemEncontro('Esta turma já tem um último encontro marcado para esse ano.');
+                    return;
+                }
+
                 const mensagens: Record<string, string> = {
                     '23505': 'Este encontro já está cadastrado.',
                     '42501': 'Sua conta não pode criar encontros nesta turma.',
@@ -328,6 +335,7 @@ export default function TurmasScreen() {
 
             setMensagemEncontro(`Encontro registrado em ${turmaSelecionada.nome}.`);
             setDataEncontro('');
+            setUltimoDoAno(false);
             setCalendarioAberto(false);
             setSeletorHorario(null);
             setInicioEncontro('');
@@ -350,6 +358,7 @@ export default function TurmasScreen() {
         setEmailConvidado('');
         setMensagemAcesso('');
         setDataEncontro('');
+        setUltimoDoAno(false);
         setCalendarioAberto(false);
         setSeletorHorario(null);
         setInicioEncontro('');
@@ -481,6 +490,15 @@ export default function TurmasScreen() {
 
                     <View style={styles.cartao}>
                         <Text accessibilityRole="header" style={styles.titulo}>Novo encontro em {turmaSelecionada.nome}</Text>
+                        <TextInput
+                            accessibilityLabel="Data do encontro"
+                            placeholder="Data (DD/MM/AAAA)"
+                            keyboardType="number-pad"
+                            value={dataEncontro}
+                            onChangeText={atualizarDataEncontro}
+                            editable={!ocupado}
+                            style={styles.campo}
+                        />
                         <Pressable
                             accessibilityRole="button"
                             accessibilityState={{ expanded: calendarioAberto, disabled: ocupado }}
@@ -497,15 +515,6 @@ export default function TurmasScreen() {
                             <Text style={styles.textoBotao}>{calendarioAberto ? 'Fechar calendário' : 'Escolher no calendário'}</Text>
                             <Ionicons name="calendar-outline" size={20} color="#146283" accessible={false} />
                         </Pressable>
-                        <TextInput
-                            accessibilityLabel="Data do encontro"
-                            placeholder="Data (DD/MM/AAAA)"
-                            keyboardType="number-pad"
-                            value={dataEncontro}
-                            onChangeText={atualizarDataEncontro}
-                            editable={!ocupado}
-                            style={styles.campo}
-                        />
                         {calendarioAberto ? (
                             <View style={styles.calendario}>
                                 <View style={styles.mesCalendario}>
@@ -571,6 +580,16 @@ export default function TurmasScreen() {
                                 setSeletorHorario(seletorHorario === 'fim' ? null : 'fim');
                             }}
                         />
+                        <Pressable
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: ultimoDoAno, disabled: ocupado }}
+                            disabled={ocupado}
+                            onPress={() => setUltimoDoAno((atual) => !atual)}
+                            style={[styles.botao, ultimoDoAno && styles.botaoSelecionado]}
+                        >
+                            <Ionicons name={ultimoDoAno ? 'checkbox-outline' : 'square-outline'} size={22} color="#146283" accessible={false} />
+                            <Text style={styles.textoOpcaoAno}>Último encontro do ano</Text>
+                        </Pressable>
                         <BotaoTurma variante="principal" title={acao === 'encontro' ? 'Salvando…' : 'Salvar encontro'} disabled={ocupado} onPress={salvarEncontro} />
                         {mensagemEncontro ? <Text accessibilityLiveRegion="polite">{mensagemEncontro}</Text> : null}
                     </View>
@@ -826,6 +845,7 @@ const styles = StyleSheet.create({
     textoPrincipal: { color: '#fff' },
     textoRetirar: { color: '#a02231' },
     linhaAluno: { color: '#172f4e', paddingVertical: 8 },
+    textoOpcaoAno: { flex: 1, color: '#172f4e', fontSize: 15, fontWeight: '700' },
     campoHorario: { gap: 6 },
     linhaHorario: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     inputHorario: { flex: 1, minWidth: 100 },
