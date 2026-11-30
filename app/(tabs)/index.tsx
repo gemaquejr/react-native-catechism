@@ -1,27 +1,54 @@
 import { ChamadaSupabase } from '@/components/ChamadaSupabase';
+import { AcessoAdminContext } from '@/lib/acessoContext';
+import { UsuarioLocalContext } from '@/lib/armazenamentoLocal';
+import { supabase } from '@/lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useContext, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 export default function HomeScreen() {
   const router = useRouter();
+  const usuarioId = useContext(UsuarioLocalContext);
+  const podeAdministrar = useContext(AcessoAdminContext);
+  const [destino, setDestino] = useState<'/cadastro' | '/turmas' | null>(null);
+
+  useFocusEffect(useCallback(() => {
+    let ativo = true;
+    setDestino(null);
+
+    async function carregarDestino() {
+      if (!usuarioId) return;
+
+      const consulta = supabase.from('turmas').select('id').limit(1);
+      if (!podeAdministrar) consulta.eq('dono_id', usuarioId);
+
+      const { data, error } = await consulta;
+      if (!error && ativo) setDestino(data?.length ? '/cadastro' : '/turmas');
+    }
+
+    void carregarDestino().catch(() => { });
+    return () => { ativo = false; };
+  }, [podeAdministrar, usuarioId]));
+
+  const textoAcao = destino === '/cadastro' ? 'Cadastrar aluno' : 'Criar turma';
   return (
     <ScrollView style={styles.tela} contentContainerStyle={styles.conteudo}>
       <View style={styles.painel}>
-        <View style={styles.cabecalho}>
+        {destino ? <View style={styles.cabecalho}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Ir para Cadastro"
-            onPress={() => router.push('/cadastro')}
+            accessibilityLabel={textoAcao}
+            onPress={() => router.push(destino)}
             style={({ pressed }) => [
               styles.cadastro,
               pressed && styles.pressionado,
             ]}
           >
-            <Ionicons name="person-add-outline" size={19} color="#fff" />
-            <Text style={styles.textoCadastro}>Cadastro</Text>
+            <Ionicons name={destino === '/cadastro' ? 'person-add-outline' : 'add-circle-outline'} size={19} color="#fff" />
+            <Text style={styles.textoCadastro}>{textoAcao}</Text>
           </Pressable>
-        </View>
+        </View> : null}
 
         <ChamadaSupabase />
       </View>

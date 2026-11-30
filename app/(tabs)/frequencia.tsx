@@ -5,7 +5,12 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 type Turma = { id: string; nome: string };
-type TotalEncontro = { presentes: number; matriculados: number | null };
+type RegistroAluno = { id: string; nome: string; presente: boolean };
+type TotalEncontro = {
+    presentes: number;
+    matriculados: number | null;
+    alunos: RegistroAluno[] | null;
+};
 
 type Encontro = { id: string; data: string; inicio_em_minutos: number; fim_em_minutos: number };
 
@@ -111,13 +116,13 @@ export default function FrequenciaScreen() {
             const totais = await Promise.all(idsDoDia.split(',').map(async (id) => {
                 const { data: finalizada, error: erroFinalizacao } = await supabase
                     .from('chamadas_finalizadas')
-                    .select('total_presentes, total_matriculados')
+                    .select('total_presentes, total_matriculados, lista_alunos')
                     .eq('encontro_id', id)
                     .maybeSingle();
 
                 if (erroFinalizacao) throw erroFinalizacao;
                 if (finalizada) {
-                    return [id, { presentes: finalizada.total_presentes, matriculados: finalizada.total_matriculados }] as const;
+                    return [id, { presentes: finalizada.total_presentes, matriculados: finalizada.total_matriculados, alunos: finalizada.lista_alunos }] as const;
                 }
 
                 const { count, error } = await supabase
@@ -127,7 +132,7 @@ export default function FrequenciaScreen() {
 
                 if (error) throw error;
                 if (count === null) throw new Error('Contagem indisponível.');
-                return [id, { presentes: count, matriculados: null }] as const;
+                return [id, { presentes: count, matriculados: null, alunos: null }] as const;
             }));
 
             if (ativo) setResumo({ chave: chaveDia, totais: Object.fromEntries(totais) });
@@ -252,6 +257,16 @@ export default function FrequenciaScreen() {
                                                                     : ' · Sem alunos matriculados'}
                                                             </Text>
                                                         )}
+                                                        {total.alunos?.map((aluno) => (
+                                                            <Text key={aluno.id} style={styles.texto}>
+                                                                {aluno.nome} · {aluno.presente ? 'Presente' : 'Faltou'}
+                                                            </Text>
+                                                        ))}
+                                                        {total.matriculados !== null && total.alunos === null ? (
+                                                            <Text style={styles.texto}>
+                                                                Esta chamada foi finalizada antes do registro dos nomes.
+                                                            </Text>
+                                                        ) : null}
                                                     </>
                                                 ) : null}
                                             </View>
